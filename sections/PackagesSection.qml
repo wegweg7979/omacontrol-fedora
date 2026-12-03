@@ -126,7 +126,7 @@ Ui.SectionBody {
       if (query !== "" && String(p.name).toLowerCase().indexOf(query) < 0) continue
       if (filter === "updates") {
         if (updateFor[p.name] === undefined) continue
-      } else if (filter !== "all" && originOf(p) !== filter) continue
+      } else if (filter !== "all" && chipKey(p) !== filter) continue
       out.push(p)
     }
     var dir = ascending ? 1 : -1
@@ -161,18 +161,39 @@ Ui.SectionBody {
   readonly property var origins: {
     var present = []
     for (var i = 0; i < all.length; i++) {
-      var o = originOf(all[i])
+      var o = chipKey(all[i])
       if (o !== "" && present.indexOf(o) < 0) present.push(o)
     }
     var out = []
     var preferred = archMode ? ["Arch", "Omarchy", "AUR"]
-                             : ["Fedora", "COPR", "flathub", "mise", "local"]
+                             : ["image", "layered", "flatpak", "mise"]
     for (var j = 0; j < preferred.length; j++)
-      for (var p = 0; p < present.length; p++)
-        if (present[p].indexOf(preferred[j]) === 0 && out.indexOf(present[p]) < 0) out.push(present[p])
+      if (present.indexOf(preferred[j]) >= 0) out.push(preferred[j])
     for (var k = 0; k < present.length; k++)
       if (out.indexOf(present[k]) < 0) out.push(present[k])
     return out
+  }
+
+  // What a chip filters on, and what it calls itself. On Arch the useful split
+  // is where a package came from; on Fedora the table is three kinds of thing
+  // and what matters is which kind — an image rpm cannot be removed, a Flatpak
+  // can — while the From column still names the exact vendor. Either way the
+  // row stays short enough to fit: eleven repositories as eleven chips would
+  // run off the side of the page.
+  function chipKey(p) {
+    if (archMode) return originOf(p)
+    return p.tier !== undefined ? String(p.tier) : ""
+  }
+
+  function chipLabel(key) {
+    switch (key) {
+      case "image": return "Image"
+      case "layered": return "Layered"
+      case "flatpak": return "Flatpak"
+      case "mise": return "mise"
+      case "local": return "Local"
+    }
+    return key
   }
 
   // A chip that can only return everything, or nothing, is not a filter:
@@ -182,7 +203,7 @@ Ui.SectionBody {
     var out = [{ id: "all", title: "All" }]
     if (pending.length > 0) out.push({ id: "updates", title: "Updates" })
     for (var i = 0; i < origins.length; i++)
-      out.push({ id: origins[i], title: origins[i] })
+      out.push({ id: origins[i], title: chipLabel(origins[i]) })
     return out
   }
 

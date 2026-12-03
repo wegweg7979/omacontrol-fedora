@@ -42,6 +42,14 @@ Ui.SectionBody {
     || (updates.image !== undefined && updates.image !== null)
     || updates.packages > 0 || updatePlugins.length > 0
 
+  // A staged deployment, if there is one, as a value that is safe to read:
+  // a binding is evaluated whether or not the row is visible, so `null` has to
+  // have an answer here rather than being dereferenced under a `visible:`
+  // guard that QML never consults for it.
+  readonly property var imageUpdate: (updates.image !== undefined && updates.image !== null)
+    ? updates.image : ({})
+  readonly property bool imageStaged: imageUpdate.staged === true
+
   // Where a package update comes from depends on the OS, and "the AUR" is a
   // word a Fedora machine has no use for: there it is Flatpak, and an image
   // host has been told separately that a deployment is waiting.
@@ -203,11 +211,12 @@ Ui.SectionBody {
     }
 
     Ui.NoticeRow {
-      visible: !searchHidden && page.updates.image !== undefined && page.updates.image !== null
-      glyph: ""
+      visible: !searchHidden && page.imageStaged
+      glyph: "\uf0ed"
       label: "Image update"
-      description: (page.updates.image.stagedVersion !== ""
-        ? page.updates.image.stagedVersion
+      description: (page.imageUpdate.stagedVersion !== undefined
+                    && String(page.imageUpdate.stagedVersion) !== ""
+        ? String(page.imageUpdate.stagedVersion)
         : "An update") + " is staged — reboot to apply."
       actionText: "Open Packages"
       onTriggered: page.app.pageId = "packages"
