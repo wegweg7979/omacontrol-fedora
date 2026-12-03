@@ -27,6 +27,8 @@
 #   overview.sh      the switches and notices on the Overview page
 #   migrate.sh       bringing an OmaSettings install across
 #   packages.sh      what pacman has, and what it is waiting to do
+#   packages-fedora.sh  the same page for rpm, Flatpak and mise: what is in the
+#                    image, what is layered on it, and what is staged
 #   security.sh      what can reach this machine, and how you sign in to it
 #   hosts.sh         /etc/hosts, read; edited only in the reader's own editor
 #   usage.sh         what the coding agent has been spending
@@ -45,7 +47,7 @@ OMACONTROL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 # itself: it is started from the window's own copy, which is not on any PATH.
 OMACONTROL_BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
-for module in core store hypr devices monitors workspaces shell_config compose plugins menu herdr tmux neovim bindings themes wifi bluetooth power audio disk processes packages security hosts apps usage news about branding overview migrate setters state; do
+for module in core distro store hypr devices monitors workspaces shell_config compose plugins menu herdr tmux neovim bindings themes wifi bluetooth power audio disk processes packages packages-fedora security hosts apps usage news about branding overview migrate setters state; do
   # shellcheck source=/dev/null
   source "$OMACONTROL_LIB/$module.sh"
 done

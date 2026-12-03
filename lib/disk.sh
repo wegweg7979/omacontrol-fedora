@@ -99,9 +99,14 @@ disk_breakdown() {
   [[ -n ${used:-} ]] || { echo 'null'; return; }
 
   par_begin || { echo 'null'; return; }
-  # The pacman cache is the one directory on an Omarchy machine that grows
-  # without anyone asking it to, so it is worth naming on its own.
-  par_run pkg du_bytes /var/cache/pacman/pkg
+  # The package manager's own download cache is the one directory on the
+  # system that grows without anyone asking it to, so it is worth naming on its
+  # own — pacman's on Arch, dnf's on Fedora.
+  if omacontrol_rpm_host; then
+    par_run pkg fedora_package_cache_bytes
+  else
+    par_run pkg du_bytes /var/cache/pacman/pkg
+  fi
   # -x so a home with the media drive mounted under it does not count the
   # drive, which is on the next row of the mounts table under its own name.
   par_run home du_bytes "$HOME_DIR"

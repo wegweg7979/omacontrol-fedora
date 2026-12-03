@@ -21,6 +21,10 @@ Ui.SectionBody {
   readonly property var gpus: about.gpus !== undefined ? about.gpus : []
   readonly property var waiting: about.waiting !== undefined ? about.waiting : ({})
   readonly property bool hasUptime: about.uptimeSeconds !== null && about.uptimeSeconds !== undefined
+  // What the package count is counting: pacman on Arch, rpm plus Flatpak on
+  // Fedora. The figure is the same kind of fact on both; the word is not.
+  readonly property string packagesSource: about.packagesSource !== undefined
+    ? String(about.packagesSource) : "pacman"
 
   function known(v) { return v !== null && v !== undefined && v !== "" }
 
@@ -145,7 +149,7 @@ Ui.SectionBody {
       Ui.SpecRow {
         visible: !searchHidden && root.known(root.about.packages)
         label: "Packages"
-        value: root.about.packages + " (pacman)"
+        value: root.about.packages + " (" + root.packagesSource + ")"
       }
 
       Ui.Divider { visible: !searchHidden && root.hasUptime }
@@ -156,8 +160,8 @@ Ui.SectionBody {
         value: root.app.formatDuration(root.about.uptimeSeconds)
       }
 
-      // Dated from the first line pacman ever wrote, which is the closest
-      // thing an Arch install has to a birthday.
+      // Dated from the oldest thing this machine still carries: the first line
+      // pacman ever wrote on Arch, the oldest deployment on an image host.
       Ui.Divider { visible: !searchHidden && root.known(root.about.osAgeDays) }
 
       Ui.SpecRow {

@@ -369,10 +369,35 @@ applying the tmux option, and rolled back if it fails.
 Only `jq` is required. A page whose tool is missing says so instead of failing.
 Nothing here needs root, and nothing is installed on your behalf.
 
+## Fedora and immutable hosts
+
+This fork is the same window for Fedora — mutable, and the bootc/atomic images
+where nothing installs at runtime. The CLI is identical; the Packages page
+answers the question the machine can actually answer:
+
+| | Arch | Fedora |
+|---|---|---|
+| Installed | `expac` over pacman's database | `rpm -qa` + `flatpak list` + `mise ls`, one row each |
+| From | repository name | the vendor rpm recorded (`Fedora`, `COPR <user>`, `local`) and `flathub` |
+| Waiting | `checkupdates` and the AUR | a **staged deployment** on an image host, Flatpak updates, and `dnf` where packages are layered |
+| Last updated | last pacman transaction | when the newest deployment was written |
+| Config changes | `*.pacnew` | `*.rpmnew` / `*.rpmsave` |
+| Remove | `pacman -Rns` | a Flatpak is uninstalled; an image package says what to change in the build |
+
+On an image host there is no package removal and no AUR, so those buttons are
+either absent or explain themselves in a terminal. Everything the page reports
+is read-only: `rpm`, `flatpak`, `mise` and `rpm-ostree status` need no root and
+nothing is installed on your behalf.
+
+The two sides live in `lib/packages.sh` (shared contract and the Arch readers)
+and `lib/packages-fedora.sh` (rpm, Flatpak, mise, deployments), dispatched by
+`lib/distro.sh` on `omarchy-distro`'s token — so upstream keeps merging, and a
+mutable Fedora box is answered correctly by the same code path.
+
 ## Remove
 
 ```sh
-omarchy plugin remove io.github.twiking.omacontrol
+omarchy plugin remove huru.omacontrol
 ```
 
 The launcher entry it wrote is deleted with it.

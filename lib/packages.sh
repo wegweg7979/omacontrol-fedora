@@ -29,6 +29,7 @@ PACKAGES_AUTO_AGE=${OMACONTROL_PACKAGES_AUTO_AGE:-86400}
 # `pacman -Qq | wc -l` each. The sizes are what was missing: a machine is 1339
 # packages *and* 20 GB, and nothing anywhere said the second number.
 packages_inventory() {
+  if omacontrol_rpm_host; then fedora_packages_inventory; return; fi
   par_begin || { echo '{}'; return; }
   par_run rows packages_rows
   par_run orphans pacman_names -Qqdt
@@ -82,6 +83,7 @@ packages_rows() {
 # opens, and nothing about it changes between two ticks of a ten-second timer.
 # The counts and the pending list stay on the poll, where they are cheap.
 packages_all() {
+  if omacontrol_rpm_host; then fedora_packages_all; return; fi
   par_begin || { echo '[]'; return; }
   par_run rows packages_rows
   par_run foreign pacman_names -Qqm
@@ -174,6 +176,7 @@ packages_fetch() {
 }
 
 packages_refresh() {
+  if omacontrol_rpm_host; then fedora_packages_refresh; return; fi
   command -v checkupdates >/dev/null 2>&1 || { echo '{}'; return; }
   local repo aur
   # A longer bound than the other readers get: these are network syncs, and
@@ -258,6 +261,7 @@ packages_aur_pending() {
 # for a year: what is the cache holding, what is installed that nothing needs,
 # what came from outside a repository, and what config changes are waiting.
 packages_housekeeping() {
+  if omacontrol_rpm_host; then fedora_packages_housekeeping; return; fi
   par_begin || { echo '{}'; return; }
   par_run cache du_bytes /var/cache/pacman/pkg
   par_run pacnew packages_pacnew
@@ -284,6 +288,7 @@ packages_pacnew() {
 # reconstructed: the log is the record, and summarising a day of upgrades as
 # "upgraded 118 packages" is the only transformation applied.
 packages_history() {
+  if omacontrol_rpm_host; then fedora_packages_history; return; fi
   local log=/var/log/pacman.log
   [[ -r $log ]] || { echo '[]'; return; }
 
@@ -323,6 +328,7 @@ packages_history() {
 # actually upgraded, because that is the moment the machine changed — an
 # update that found nothing to do did not bring anything up to date.
 packages_last_update() {
+  if omacontrol_rpm_host; then fedora_packages_last_update; return; fi
   local log=/var/log/pacman.log stamp
   [[ -r $log ]] || { echo 0; return; }
   stamp=$(capture tail -c 400000 "$log" | grep -F '[ALPM] upgraded ' | tail -n1)
@@ -348,7 +354,17 @@ packages_state() {
   # Off the cache, never synced here: this runs on the page's poll.
   pending=$(packages_pending_cached)
 
+  # Which OS answered, and — where a version is deployed rather than upgraded
+  # in place — what this machine is actually running. On Arch the second is
+  # the Omarchy package, which the inventory already names; here it is the
+  # deployment, and only rpm-ostree can say what it is.
+  local mode image='{}'
+  mode=$(omacontrol_distro)
+  [[ $mode == fedora-ostree ]] && image=$(fedora_image)
+
   jq -cn \
+    --arg mode "$mode" \
+    --argjson image "${image:-{\}}" \
     --argjson inventory "${inventory:-{\}}" \
     --argjson housekeeping "${housekeeping:-{\}}" \
     --argjson history "${history:-[]}" \
@@ -357,7 +373,9 @@ packages_state() {
     '$inventory + $housekeeping + { history: $history,
                                     updatedAt: $updated,
                                     pending: ($pending.items // []),
-                                    checkedAt: ($pending.checkedAt // 0) }'
+                                    checkedAt: ($pending.checkedAt // 0),
+                                    mode: $mode,
+                                    image: $image }'
 }
 
 # ------------------------------------------------------------- one of them
@@ -373,6 +391,7 @@ packages_state() {
 # field after it.
 packages_info() {
   local name=${1:-}
+  if omacontrol_rpm_host; then fedora_packages_info "$name"; return; fi
   [[ -n $name ]] || { echo '{}'; return; }
   command -v expac >/dev/null 2>&1 || { echo '{}'; return; }
 
@@ -407,6 +426,7 @@ packages_info() {
 }
 
 packages_cmd() {
+  if omacontrol_rpm_host; then packages_fedora_cmd "$@"; return; fi
   case ${1:-state} in
     state|poll) packages_state ;;
     list) packages_all ;;

@@ -161,15 +161,23 @@ overview_low_peripherals() {
 # own version. Nothing here syncs anything — the page shows what is known and
 # says when it was last asked.
 overview_updates() {
-  local pending plugins version channel
+  local pending plugins version channel image='{}' mode
   pending=$(packages_pending_cached)
   plugins=$(plugin_updates_cache)
   version=$(omarchy_version)
   channel=$(omarchy_channel)
+  mode=$(omacontrol_distro)
+  # On an image host the thing most likely to be waiting is not a package in
+  # any list: it is a deployment already downloaded and one reboot away.
+  if omacontrol_image_mode; then
+    image=$(fedora_image)
+  fi
 
   jq -cn \
     --argjson pending "${pending:-{\}}" \
     --argjson plugins "${plugins:-{\}}" \
+    --argjson image "${image:-{\}}" \
+    --arg mode "$mode" \
     --arg version "$version" \
     --arg channel "$channel" '''
     ( [ $pending.items[]? ] ) as $items
@@ -180,8 +188,14 @@ overview_updates() {
     | { checkedAt: ($pending.checkedAt // 0),
         version: $version,
         channel: $channel,
+        mode: $mode,
         omarchy: (if $omarchy then { available: $omarchy.available } else null end),
         packages: ($items | length),
+        image: (if ($image.staged // false)
+                then { staged: true,
+                       running: ($image.version // ""),
+                       stagedVersion: ($image.stagedVersion // "") }
+                else null end),
         plugins: $behind }'''
 }
 

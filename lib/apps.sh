@@ -37,7 +37,14 @@ app_entry_files() {
 app_owner() {
   local file owner
   while IFS= read -r file; do
-    owner=$(capture pacman -Qoq "$file" | head -n1)
+    if omacontrol_rpm_host; then
+      # An rpm answers for a file it owns; a file no package owns says so on
+      # stderr and prints nothing, which is the right answer for a copy in the
+      # home directory.
+      owner=$(capture rpm -qf --qf '%{NAME}\n' -- "$file" 2>/dev/null | head -n1)
+    else
+      owner=$(capture pacman -Qoq "$file" | head -n1)
+    fi
     [[ -n $owner ]] && { printf '%s\n' "$owner"; return 0; }
   done < <(app_entry_files "$1")
   return 1
@@ -69,6 +76,7 @@ apps_owners() {
   local candidates owned
   candidates=$(app_entry_candidates)
   [[ -n $candidates ]] || { echo '{}'; return; }
+  if omacontrol_rpm_host; then fedora_apps_owners "$candidates"; return; fi
 
   owned=$(capture pacman -Qo $(cut -f2 <<<"$candidates" | tr '\n' ' ') \
     | sed -nE 's#^(/.*) is owned by ([^ ]+) (.*)$#\1\t\2\t\3#p')
@@ -354,6 +362,10 @@ apps_cmd() {
         else capture omarchy-tui-remove "$name" >/dev/null; fi
         return 0
       fi
+      # On an rpm host the owner is a package or a Flatpak, and neither can be
+      # removed with pacman — so the whole decision is made where the tiers
+      # live, and this branch only hands over the id.
+      if omacontrol_rpm_host; then fedora_apps_remove "$id"; return 0; fi
       owner=$(app_owner "$id")
       # Said in the terminal rather than as an error nobody is there to read:
       # the window hides itself for this, so a `die` here is a click that does

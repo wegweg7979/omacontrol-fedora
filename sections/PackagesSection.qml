@@ -27,6 +27,25 @@ Ui.SectionBody {
   readonly property int checkedAt: app.packages.checkedAt !== undefined ? Number(app.packages.checkedAt) : 0
   readonly property int updatedAt: app.packages.updatedAt !== undefined ? Number(app.packages.updatedAt) : 0
 
+  // Which OS is answering. The page is the same page on Arch and on Fedora —
+  // what is waiting, what it costs, where each thing came from — but the
+  // vocabulary is not: a package with no repository behind it is an AUR build
+  // there and a Flatpak here, and "remove" means two different things.
+  // A state document from an older build has no `mode`, and that build was
+  // Arch, so that is what its absence means.
+  readonly property string mode: app.packages.mode !== undefined ? String(app.packages.mode) : "arch"
+  readonly property bool archMode: mode === "arch"
+
+  // What the machine is built from, where a version is deployed rather than
+  // upgraded in place: the image that is running, and the one staged behind it
+  // waiting for a reboot.
+  readonly property var image: app.packages.image !== undefined && app.packages.image !== null
+    ? app.packages.image : ({})
+  readonly property bool imageStaged: image.staged === true
+  readonly property string imageVersion: image.version !== undefined ? String(image.version) : ""
+  readonly property string imageStagedVersion: image.stagedVersion !== undefined
+    ? String(image.stagedVersion) : ""
+
   // ------------------------------------------------------------ one of them
   //
   // A drill-in rather than a panel over the table, the same shape the Apps
@@ -135,9 +154,10 @@ Ui.SectionBody {
     && Number(app.packages.diskBytes) > 0
   onSizedChanged: if (!sized && order === "size") { order = "name"; ascending = true }
 
-  // The places these came from, named as the column names them. Arch and
-  // Omarchy first because that is the order the machine is built in, and a
-  // repository that is neither goes after them under its own name.
+  // The places these came from, named as the column names them. The distro's
+  // own repositories come first — Arch and Omarchy, or Fedora — then the
+  // places a package can come from without one: the AUR there, Flatpak and
+  // mise here. Anything else is named by whatever the machine called it.
   readonly property var origins: {
     var present = []
     for (var i = 0; i < all.length; i++) {
@@ -145,11 +165,13 @@ Ui.SectionBody {
       if (o !== "" && present.indexOf(o) < 0) present.push(o)
     }
     var out = []
-    var preferred = ["Arch", "Omarchy", "AUR"]
+    var preferred = archMode ? ["Arch", "Omarchy", "AUR"]
+                             : ["Fedora", "COPR", "flathub", "mise", "local"]
     for (var j = 0; j < preferred.length; j++)
-      if (present.indexOf(preferred[j]) >= 0) out.push(preferred[j])
+      for (var p = 0; p < present.length; p++)
+        if (present[p].indexOf(preferred[j]) === 0 && out.indexOf(present[p]) < 0) out.push(present[p])
     for (var k = 0; k < present.length; k++)
-      if (preferred.indexOf(present[k]) < 0) out.push(present[k])
+      if (out.indexOf(present[k]) < 0) out.push(present[k])
     return out
   }
 
@@ -185,12 +207,6 @@ Ui.SectionBody {
       if (pending[i].bytes !== null && pending[i].bytes !== undefined)
         total += Number(pending[i].bytes)
     return total
-  }
-
-  readonly property bool aurWaiting: {
-    for (var i = 0; i < pending.length; i++)
-      if (pending[i].foreign === true) return true
-    return false
   }
 
   // A kernel update is the one that changes what happens at the next boot, so
@@ -261,20 +277,21 @@ Ui.SectionBody {
   readonly property string neededBy: {
     var by = info.requiredBy !== undefined ? info.requiredBy : []
     if (openPackage === "" || info.name === undefined) return "—"
-    if (by.length === 0) return "Nothing — it can be removed on its own"
+    if (by.length === 0)
+      return root.archMode ? "Nothing — it can be removed on its own"
+                           : "Nothing else needs it"
     if (by.length <= 4) return by.join(", ")
     return by.length + " other packages"
   }
 
-  // Where a package came from, in the three names that mean something to
-  // whoever is reading: Arch's own repositories, Omarchy's, and a package that
-  // is in no repository at all — built here from a recipe, which on this
-  // desktop means the AUR. A fourth repository someone added is named rather
-  // than folded into one of the three, and a row whose origin is not known
-  // yet says nothing rather than guessing at one.
+  // Where a package came from, in the names that mean something to whoever is
+  // reading: the distro's own repositories, the desktop's, and a package that
+  // is in no repository at all — built here from a recipe on Arch, which means
+  // the AUR, or installed beside the image on Fedora, which means a Flatpak or
+  // a mise tool and has already been named as one.
   function originOf(p) {
-    if (p.foreign === true) return "AUR"
     var repo = p.repo !== undefined && p.repo !== null ? String(p.repo) : ""
+    if (p.foreign === true) return archMode ? "AUR" : (repo !== "" ? repo : "elsewhere")
     // The testing repositories are the same two places by another name.
     if (repo.indexOf("omarchy") === 0) return "Omarchy"
     if (repo.indexOf("core") === 0 || repo.indexOf("extra") === 0
@@ -287,10 +304,36 @@ Ui.SectionBody {
   // the only way that happens.
   readonly property string openOrigin: {
     if (info.name === undefined) return "—"
-    if (info.foreign === true) return "The AUR, or by hand"
+    if (info.foreign === true)
+      return archMode ? "The AUR, or by hand"
+                      : (originOf(info) !== "" ? originOf(info) : "Outside the image")
     var named = originOf(info)
     return named !== "" ? named : "A repository"
   }
+
+  // "Why is it here": on Arch, pacman's install reason; on Fedora, the tier —
+  // which is the honest answer, because nothing on an image host was dragged
+  // in by a runtime install. The reader is deciding whether it can go, and the
+  // tier is what decides that.
+  readonly property string whyHere: {
+    if (info.name === undefined) return "—"
+    if (archMode)
+      return info.reason === undefined ? "—"
+        : (info.reason === "explicit" ? "You asked for it" : "Something else needs it")
+    switch (String(info.tier !== undefined ? info.tier : "")) {
+      case "image": return "Part of the image"
+      case "layered": return "Layered over the image"
+      case "flatpak": return "A Flatpak you installed"
+      case "mise": return "Installed with mise"
+    }
+    return "—"
+  }
+
+  // Whether the package on screen came with the image, which is the one case
+  // where nothing on this page can remove it.
+  readonly property bool openIsImagePackage: !archMode
+    && (String(info.tier !== undefined ? info.tier : "") === "image"
+        || String(info.tier !== undefined ? info.tier : "") === "layered")
 
   function askRemove(name) {
     if (String(name) === "") return
@@ -334,13 +377,13 @@ Ui.SectionBody {
         Layout.fillWidth: true
         label: "Waiting"
         value: root.checkedAt === 0 ? "—" : (root.pending.length === 0 ? "None" : String(root.pending.length))
-        // Only the repositories publish a download size — an AUR package is
-        // built rather than fetched — so the figure says what it leaves out
-        // rather than presenting a partial sum as a total.
+        // A Fedora update has no download size to add up: an image layer and a
+        // Flatpak bump are not files anyone downloaded here, so the note says
+        // what is actually true instead of a figure it cannot have.
         note: root.pendingBytes > 0
           ? root.app.formatBytes(root.pendingBytes) + " to download"
-            + (root.aurWaiting ? ", plus what is built" : "")
-          : (root.checkedAt === 0 ? "Not checked yet" : "")
+          : (root.checkedAt === 0 ? "Not checked yet"
+             : (root.imageStaged ? "An image is staged — reboot to apply" : ""))
       }
 
       Ui.StatCard {
@@ -368,17 +411,31 @@ Ui.SectionBody {
     // offering ⏎ Open, and a row that is a count of other rows has nothing to
     // open — the legend would promise it once per visit and do nothing.
     note: root.checkedAt === 0
-      ? "Mirrors have not been checked yet — nothing here is known to be current."
-      : "Mirrors last checked " + root.app.formatWhen(root.checkedAt) + ""
+      ? "Nothing has been checked yet — what is waiting is not known."
+      : (root.archMode ? "Mirrors last checked " : "Last checked ")
+        + root.app.formatWhen(root.checkedAt)
 
     // First in the section, above the filters that can take them off screen and
-    // above the table they would otherwise be rows four and eight of. Two of
-    // the ten things waiting are not like the other eight: one decides what
-    // boots next time, the other is the desktop this window is part of.
+    // above the table they would otherwise be rows four and eight of. These
+    // are not like the rows below them: one decides what boots next time, one
+    // is the desktop this window is part of, and on an image host there is a
+    // third — a whole system already downloaded and one reboot from running.
     RowLayout {
       width: parent.width
       spacing: Style.space(12)
-      visible: root.kernelPending.length > 0 || root.omarchyPending !== null
+      visible: !root.archMode || root.kernelPending.length > 0 || root.omarchyPending !== null
+
+      Ui.CalloutCard {
+        Layout.fillWidth: true
+        visible: !searchHidden && !root.archMode && root.imageVersion !== ""
+        glyph: ""
+        // A literal, so the search index can find the page by the word.
+        label: "Image"
+        detail: root.imageStaged
+          ? (root.imageStagedVersion !== "" ? root.imageStagedVersion : "An update")
+            + " is staged — reboot to apply"
+          : root.imageVersion + " is running"
+      }
 
       Ui.CalloutCard {
         Layout.fillWidth: true
@@ -503,18 +560,25 @@ Ui.SectionBody {
           var p = root.shown[i]
           var waiting = root.updateFor[p.name]
           var cells = [
-            // A grey pill after the name, and nothing at all on the ones
-            // you asked for: the answer to "what could go" is the rows that
-            // are only a name. Weight said the same thing without naming it,
-            // which left the reader to work out what the two kinds of row
-            // were — a word costs a pill and no column.
+            // A grey pill after the name, naming the tier when it is not the
+            // image. On Arch the two kinds of row are asked-for and dragged-in;
+            // here the answer to "what could go" is the same question asked of
+            // a different machine — a Flatpak or a mise tool can be removed,
+            // and an rpm in the image cannot. A pill reading "image" on 2 170
+            // rows would be the same word 2 170 times, so it is the exceptions
+            // that are marked.
             { text: p.name, strong: true,
-              tag: p.reason === "explicit" ? "" : "dependency" },
+              tag: root.archMode
+                ? (p.reason === "explicit" ? "" : "dependency")
+                : (p.tier !== undefined && String(p.tier) !== "image" ? String(p.tier) : "") },
             { text: waiting !== undefined ? p.version + " → " + waiting : p.version,
               strong: waiting !== undefined }
           ]
           if (root.sized)
-            cells.push({ text: root.app.formatBytes(p.bytes), align: "right" })
+            // A Flatpak's size is a figure this machine does not have, and
+            // "0 B" would answer the question wrongly instead of declining.
+            cells.push({ text: (p.bytes === null || p.bytes === undefined)
+                              ? "—" : root.app.formatBytes(p.bytes), align: "right" })
           cells.push({ text: root.originOf(p) })
           out.push({ cells: cells })
         }
@@ -529,7 +593,12 @@ Ui.SectionBody {
     // not the only way to reach a package — it is the one that removes several
     // in a run, and it removes what you pick there and then, with no second
     // prompt, since choosing in the finder *is* the confirmation.
+    //
+    // Not offered on an immutable host: there is nothing to remove, and the
+    // picker says so rather than opening a finder. A row that promises a
+    // removal it cannot perform is worse than a row that is not there.
     Ui.ActionRow {
+      visible: !searchHidden && (root.archMode || root.mode === "fedora")
       label: "Remove several at once"
       description: "Search the ones you chose by name, with each one's details beside it. "
         + "What you pick there is removed without asking again."
@@ -558,11 +627,11 @@ Ui.SectionBody {
         { key: "needed", label: "Needed by", span: 3 }
       ]
       values: ({
-        "size": root.info.bytes !== undefined ? root.app.formatBytes(root.info.bytes) : "—",
+        "size": (root.info.bytes === undefined || root.info.bytes === null)
+          ? "—" : root.app.formatBytes(root.info.bytes),
         "version": root.info.version !== undefined ? root.info.version : "—",
         "from": root.openOrigin,
-        "why": root.info.reason === undefined ? "—"
-          : (root.info.reason === "explicit" ? "You asked for it" : "Something else needs it"),
+        "why": root.whyHere,
         "when": root.info.installed !== undefined ? root.info.installed : "—",
         "needed": root.neededBy
       })
@@ -592,15 +661,22 @@ Ui.SectionBody {
     // pacman asks again in the terminal, and its list of what else goes is the
     // reason this happens in front of the reader at all. This one is about
     // having pressed the button on the wrong row.
+    //
+    // On an image host the row that came with the image has no such button in
+    // any meaningful sense: nothing can remove it, and the useful thing to
+    // offer is the instruction that would, at the next build.
     Ui.ActionRow {
-      label: "Remove this package"
+      visible: !searchHidden
+      label: root.openIsImagePackage ? "Remove from the image" : "Remove this package"
       description: {
+        if (root.openIsImagePackage)
+          return "It ships with the image, so nothing here can remove it. This opens what to change in the build."
         var by = root.info.requiredBy !== undefined ? root.info.requiredBy : []
         if (by.length > 0)
-          return "Other packages need this one, so pacman will refuse until they go first."
+          return "Other packages need this one, so it will refuse until they go first."
         return "Removes it and anything that came in only for it. The terminal lists them and asks."
       }
-      buttonText: "Remove"
+      buttonText: root.openIsImagePackage ? "How" : "Remove"
       onTriggered: root.askRemove(root.openPackage)
     }
   }

@@ -39,7 +39,16 @@ Ui.SectionBody {
   }
   readonly property var updatePlugins: updates.plugins !== undefined ? updates.plugins : []
   readonly property bool hasUpdates: (updates.omarchy !== undefined && updates.omarchy !== null)
+    || (updates.image !== undefined && updates.image !== null)
     || updates.packages > 0 || updatePlugins.length > 0
+
+  // Where a package update comes from depends on the OS, and "the AUR" is a
+  // word a Fedora machine has no use for: there it is Flatpak, and an image
+  // host has been told separately that a deployment is waiting.
+  readonly property string packageUpdatesNote: updates.mode === "arch" || updates.mode === undefined
+    ? "Waiting in the repositories and the AUR."
+    : (updates.mode === "fedora-ostree" ? "Waiting in Flatpak."
+                                        : "Waiting in the repositories and Flatpak.")
 
   readonly property var attention: {
     var items = []
@@ -194,10 +203,21 @@ Ui.SectionBody {
     }
 
     Ui.NoticeRow {
+      visible: !searchHidden && page.updates.image !== undefined && page.updates.image !== null
+      glyph: ""
+      label: "Image update"
+      description: (page.updates.image.stagedVersion !== ""
+        ? page.updates.image.stagedVersion
+        : "An update") + " is staged — reboot to apply."
+      actionText: "Open Packages"
+      onTriggered: page.app.pageId = "packages"
+    }
+
+    Ui.NoticeRow {
       visible: !searchHidden && page.updates.packages > 0
       glyph: ""
       label: page.updates.packages === 1 ? "1 package" : page.updates.packages + " packages"
-      description: "Waiting in the repositories and the AUR."
+      description: page.packageUpdatesNote
       actionText: "Open Packages"
       onTriggered: page.app.pageId = "packages"
     }
