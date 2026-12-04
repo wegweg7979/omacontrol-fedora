@@ -266,6 +266,12 @@ Closing the window quits; launching it again while it is open raises the one
 that is already there. Nothing outside `$HOME` is touched, so it survives image
 updates and rebases.
 
+On a bootc/atomic image, `/usr` is read-only at runtime, so the app is installed
+by a package instead: `rpm/omacontrol.spec` builds `noarch` (there is nothing to
+compile) and bakes in the `qs.Ui` / `qs.Commons` links the shell provides. That
+is how `hurunagus-hyprland` installs it, from the COPR whose project name
+`build_files/build.sh` enables.
+
 ## Migrate from OmaSettings
 
 Install OmaControl beside it and restart the shell:
