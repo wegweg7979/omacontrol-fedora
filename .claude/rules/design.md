@@ -41,7 +41,7 @@ each get the design in their own colours. Never hardcode a colour in a page.
 cards on it. Anything finer stops being visible once a theme supplies the colours.
 
 **One sidebar, in blocks, and no second column.** `navBlocks` holds
-twenty-six destinations in five blocks: three unheaded at the top — Overview,
+twenty-six destinations in five blocks: three unheaded at the top — About,
 Network, Bluetooth, which is what people open this window for mid-task — then
 Experience, System, and Apps & Packages, and last, OmaControl, holding the
 window's own Settings. Those sit in a block of their own so a setting about
@@ -88,7 +88,7 @@ gone, and what a search now narrows is this one column, directly beneath it.
 
 **The crumb appears only where an item holds more than one page.** It is the
 item's label, printed over the page name — worth saying for Bindings under
-Keyboard and useless for Network under Network. "Overview / Overview" says
+Keyboard and useless for Network under Network. "Keyboard / Keyboard" says
 nothing twice, and a crumb that is always there stops being read.
 
 **What has changed sits in the window header.** The count and "Undo all" are a
@@ -174,13 +174,13 @@ button cannot say is left underneath: a failed update is upstream's own
 sentence, four hundred characters of it, and a column wide enough for that is
 a column of blanks the rest of the time.
 
-**The Overview toggles are tiles, and a filled tile is on.** Four across, each
-with a round icon badge and its switch on one line and the name and state
-under them. Not rows: the question these answer is *which of these are on right
-now*, asked of all four at once and often from across the desk, and a column of
-rows answers it with four small knobs in a vertical line that have to be read
-one at a time. The fill is the state; the switch is only the affordance, which
-is also why the whole tile takes the click.
+**A grid of tiles was for the Overview switches, and the lesson outlived it.**
+Four across, each with a round icon badge and its switch on one line and the
+name and state under them. Not rows: the question those answered was *which of
+these are on right now*, asked of all four at once and often from across the
+desk, and a column of rows answers it with four small knobs in a vertical line
+that have to be read one at a time. The fill is the state; the switch is only
+the affordance, which is also why the whole tile takes the click.
 
 A grid of tiles goes in a plain `SettingGroup` — the tiles are the cards, and
 a card around them is a border drawn twice and a padding paid for twice. That

@@ -4,7 +4,7 @@ One window for every Omarchy setting and the machine underneath it: Hyprland,
 keybindings and themes, alongside Wi-Fi, Bluetooth, disks, processes and
 packages.
 
-<p align="center"><img src="preview.png" alt="The OmaControl window, open on the Overview page" width="600"></p>
+<p align="center"><img src="preview.png" alt="The OmaControl window, open on the About page" width="600"></p>
 
 Omarchy's settings live in a dozen places: `shell.json`, the Hyprland config,
 each application's own config, `~/.XCompose`, and a long list of commands.
@@ -29,13 +29,11 @@ the full size.
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="preview.png"><img src="preview.png" alt="Overview page"></a><br>
-<b>Overview</b><br>
-Opens on what needs you: a partition filling up, a peripheral about to run
-out of battery. The switches you reach for daily — night light, do not
-disturb, stay awake, dictation. What is waiting to update. And the latest from
-omarchy.org, checked every half hour, with a star on anything you have not
-read yet.
+<a href="docs/screenshots/about.png"><img src="docs/screenshots/about.png" alt="About page"></a><br>
+<b>About</b><br>
+What this machine is: the chassis and its silicon, the Omarchy release and
+kernel it runs, the compositor, how many packages it carries, and how long it
+has been up. The page the window opens on.
 </td>
 <td width="50%" valign="top">
 <a href="docs/screenshots/network.png"><img src="docs/screenshots/network.png" alt="Network page"></a><br>
@@ -281,11 +279,11 @@ omarchy plugin add https://github.com/twiking/omacontrol.git --enable
 omarchy restart shell
 ```
 
-Open OmaControl. The Overview page says your OmaSettings settings have not
-come across yet; press **Bring them over**. A few seconds later every setting
+Open OmaControl. From a terminal, `omacontrol migrate start` carries your
+OmaSettings settings across — it is offered there rather than in the window
+since the page that used to offer it is gone. A few seconds later every setting
 you made in OmaSettings is marked as changed, and "Undo all" can put each one
-back. If the shell reloads its plugins meanwhile, the window closes and comes
-back on its own.
+back. The window closes while it runs and comes back on its own.
 
 OmaControl is the same window renamed, but a rename is not free for a program
 that writes into other people's files. Six things on disk carry the old name —
@@ -318,7 +316,7 @@ Super+Q or Escape closes it, which ends the process.
 
 There is no gear in the bar any more. It belonged to the plugin build, and the
 badge it drew needed a widget inside `omarchy-shell`; the app has no bar
-surface of its own. The same three readings are on the Overview page.
+surface of its own.
 
 ## How it writes
 
@@ -334,10 +332,10 @@ app eats someone's setup. Instead:
 - **Everything else**, meaning Herdr, tmux and Neovim, is edited one value at a
   time, in place, keeping the comment attached to the line it belongs to.
 
-Overview, Storage and Processes write nothing at all. They report, and where
+Storage and Processes write nothing at all. They report, and where
 there is something to *do* they hand off to the command that owns it — the same
-`omarchy-toggle-nightlight` the bar uses, `udisksctl` for a mount, `snapper` for
-a snapshot. That is why those pages cannot disagree with the bar.
+`udisksctl` for a mount, `snapper` for a snapshot. That is why those pages
+cannot disagree with the bar.
 
 Before the first write to any file you could have written yourself, a copy is
 kept beside it as `<file>.omacontrol.bak`. Every write is checked in the
@@ -362,7 +360,7 @@ applying the tmux option, and rolled back if it fails.
 | `checkupdates`, `expac`      | Packages                                              |
 | `yay`                        | AUR updates on the Packages page                      |
 | `fastfetch`                  | About                                                 |
-| `curl`                       | The news list on Overview                             |
+| `curl`                       | The news cache, if anything asks for it from a terminal |
 
 Only `jq` is required. A page whose tool is missing says so instead of failing.
 Nothing here needs root, and nothing is installed on your behalf.

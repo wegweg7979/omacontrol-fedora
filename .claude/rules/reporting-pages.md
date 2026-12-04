@@ -1,19 +1,19 @@
 ---
 paths:
-  - "lib/{disk,processes,overview,packages,usage,about,news}.sh"
+  - "lib/{disk,processes,packages,usage,about}.sh"
   - "lib/state.sh"
   - "SettingsWindow.qml"
-  - "sections/{Disk,Processes,Overview,Packages,Usage,About}Section.qml"
+  - "sections/{Disk,Processes,Packages,Usage,About}Section.qml"
 ---
 
 # The pages that report rather than configure
 
-> **Read this when:** you touch Overview, Disk, Processes, Packages, Usage or About — in `lib/` or in `sections/` — or you are about to add something to the state document that one of them could poll for instead.
+> **Read this when:** you touch Disk, Processes, Packages, Usage or About — in `lib/` or in `sections/` — or you are about to add something to the state document that one of them could poll for instead.
 
-## The three pages that are not settings
+## The two pages that are not settings
 
-Overview, Disk and Processes report rather than configure, and that changes
-where their data lives. **None of them is in the state document.** A state read
+Disk and Processes report rather than configure, and that changes
+where their data lives. **Neither is in the state document.** A state read
 happens after every write anywhere in the window, and `df` on a machine with a
 network mount — or two frames of `top` — would be paid for by every switch on
 every other page. Each polls for itself instead, while it is the page on screen

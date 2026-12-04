@@ -65,7 +65,7 @@ migrate_cmd() {
       jq -cn --argjson ok "$([[ $status -eq 0 ]] && echo true || echo false)" \
         --arg message "${message:-it exited with $status}" --argjson at "$(date +%s)" \
         '{ ok: $ok, message: $message, at: $at }' >"$MIGRATE_LAST"
-      (( reopen == 1 )) && reopen_window overview ;;
+      (( reopen == 1 )) && reopen_window about ;;
     *) die "usage: omacontrol migrate check|apply|start|run" ;;
   esac
 }

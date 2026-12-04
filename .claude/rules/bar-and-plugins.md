@@ -33,7 +33,6 @@ readings live on the Overview page, and a keybinding of the user's own is the
 way to reach the window from the keyboard.
 
 ## What the gear's badge used to do
-
 Nothing reads it any more, but the reasoning is worth keeping because the
 temptation recurs: the badge stayed a shell watcher on purpose. Omarchy hands
 its idle, night-light and notification services only to a plugin that replaces

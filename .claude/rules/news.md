@@ -1,19 +1,23 @@
 ---
 paths:
   - "lib/news.sh"
-  - "sections/OverviewSection.qml"
 ---
 
 # The one thing that leaves the machine
 
-> **Read this when:** you touch `lib/news.sh` or the news list on Overview.
+> **Read this when:** you touch `lib/news.sh`.
 
 ## The one thing that leaves the machine
 
 `lib/news.sh` fetches headlines from omarchy.org. It is the only outbound
-request this window makes, and it earns three rules:
+request this window makes, and it earns three rules.
 
-**Cached, stamped, and asked for once.** The page calls `news fetch` on open;
+**It has no page any more.** The news list lived on the Overview page, and that
+page is gone; what is left is the backend, reachable as `omacontrol news poll`
+for anything that wants it from a terminal. The rules below still hold for
+whoever puts it back in front of a reader.
+
+**Cached, stamped, and asked for once.** The page called `news fetch` on open;
 that subcommand decides for itself whether the cache has aged out
 (`NEWS_MAX_AGE`, half an hour) and does nothing if it has not. The poll picks up whatever landed. So opening
 Overview is not a request, and the "Fetched 20 min ago" note is there because a

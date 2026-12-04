@@ -69,10 +69,12 @@ sandbox:**
   relative to home, so a cache outside it was restored by the undo into a
   directory that never held it. Paths outside home are recorded absolute.
 
-The window offers the migration itself (`migrate_pending` in `lib/migrate.sh`,
-an Overview notice) only while OmaSettings has state and OmaControl has none,
-and runs it detached: the rename makes the shell reload every plugin, this
-window with them, so the job reopens it afterwards the way a plugin update does.
+The window used to offer the migration itself (`migrate_pending` in
+`lib/migrate.sh`, an Overview notice) only while OmaSettings has state and
+OmaControl has none. The Overview page is gone, so today it is `omacontrol
+migrate start` from a terminal; it runs detached: the rename makes the shell
+reload every plugin, so the job reopens the window afterwards the way a plugin
+update does.
 
 Test it against a sandboxed `HOME` built from copies, never the live config,
 and check the round trip with `diff -r --no-dereference`: migrate, undo, and

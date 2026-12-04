@@ -217,21 +217,16 @@ Item {
 
   // ---------------- live pages ---------------------------------------------
   //
-  // Overview, Disk and Processes are readings rather than settings, and none of
-  // them is in the state document: a state read happens after every write in
-  // the window, and `df` on a machine with a network mount, or two frames of
-  // `top`, would be paid for by every switch on every other page. Each polls
-  // for itself while it is the page on screen.
+  // Disk and Processes are readings rather than settings, and neither is in the
+  // state document: a state read happens after every write in the window, and
+  // `df` on a machine with a network mount, or two frames of `top`, would be
+  // paid for by every switch on every other page. Each polls for itself while
+  // it is the page on screen.
   //
-  // One shape, three pages. A reader that fails leaves the last good answer on
+  // One shape, two pages. A reader that fails leaves the last good answer on
   // screen rather than blanking the page — the previous reading is a second
   // old and still true enough to look at, and a page that empties itself on a
   // dropped read flickers every time the machine is busy.
-  property var overviewLive: null
-  readonly property var overview: overviewLive !== null ? overviewLive : ({})
-  function pollOverview() { pollInto(overviewPoll, ["overview", "poll"]) }
-  Poller { id: overviewPoll; onParsed: function(value) { root.overviewLive = value } }
-
   property var diskLive: null
   readonly property var disk: diskLive !== null ? diskLive : ({})
   function pollDisk() { pollInto(diskPoll, ["disk", "poll"]) }
@@ -412,23 +407,6 @@ Item {
   readonly property var hosts: hostsLive !== null ? hostsLive : ({})
   function pollHosts() { pollInto(hostsPoll, ["hosts", "list"]) }
   Poller { id: hostsPoll; onParsed: function(value) { root.hostsLive = value } }
-
-  // The one outbound request this window makes. Asking is free: `news fetch`
-  // checks the cache's age itself and does nothing if it is still warm, so the
-  // page can ask on every open and on a timer without either being a request.
-  //
-  // No "asked once" flag. There was one, and it made the half-hourly timer
-  // ornamental — the second call returned early for the life of the window,
-  // which is exactly the window this is for.
-  function fetchNews() {
-    if (newsFetch.running) return
-    newsFetch.command = ["bash", root.helperPath, "news", "fetch"]
-    newsFetch.running = true
-  }
-  Process {
-    id: newsFetch
-    onRunningChanged: if (!running) root.pollOverview()
-  }
 
   property var processesLive: null
   readonly property var processes: processesLive !== null ? processesLive : ({})
@@ -1129,7 +1107,7 @@ Item {
   onStateChanged: {
     // An application removed while its page is open leaves the window on a
     // page that is no longer there; step off it.
-    if (!pageAvailable(pageId)) pageId = "overview"
+    if (!pageAvailable(pageId)) pageId = "about"
     // The claimed font, released once the state agrees it is in force.
     if (fontPending !== "" && String(state.font) === fontPending) fontPending = ""
   }
@@ -1417,8 +1395,6 @@ Item {
   function pollFor(args) {
     if (!args || args.length === 0) return
     switch (String(args[0])) {
-      case "overview": pollOverview(); return
-      case "news": pollOverview(); return
       case "disk": pollDisk(); return
       case "processes": pollProcesses(); return
       case "packages": pollPackages(); return
@@ -1457,17 +1433,13 @@ Item {
       case "bluetooth": return ["bluetooth"]
       case "audio": return ["audio"]
       case "power": return ["power"]
-      // The three live pages keep their own readings and poll for them, so a
-      // command of theirs has nothing in the state document to re-read — bar
-      // the night light, which the bar's own indicator shares with them.
-      case "overview": return args.length > 2 && String(args[2]) === "nightlight"
-        ? ["nightlight"] : []
+      // The live pages keep their own readings and poll for them, so a command
+      // of theirs has nothing in the state document to re-read.
       case "disk": return []
       case "processes": return []
       case "packages": return []
       case "apps": return []
       case "usage": return []
-      case "news": return []
       case "about": return []
       case "set": return slicesForKey(args.length > 1 ? args[1] : "")
     }
@@ -1485,14 +1457,11 @@ Item {
     // the page that asked for it polls, and it is the only thing that has to
     // hear back. Re-reading the whole document for a mount would be seconds
     // spent to learn nothing.
-    return command === "overview" || command === "disk" || command === "processes"
-      || command === "packages" || command === "apps" || command === "usage" || command === "news"
+    return command === "disk" || command === "processes"
+      || command === "packages" || command === "apps" || command === "usage"
       || command === "about"
       // Opening an editor changes nothing until the editor is closed.
       || command === "hosts"
-      // Starting the migration only detaches it; the Overview poll is what
-      // hears how it went.
-      || command === "migrate"
       // Brightness is the screen in front of you and nothing this window holds.
       || command === "display"
   }
@@ -1611,7 +1580,7 @@ Item {
   // ---------------- sections ----------------------------------------------
   // A section is either a page of its own or a parent holding pages; the
   // sidebar renders parents as headings and only pages are selectable.
-  property string pageId: "overview"
+  property string pageId: "about"
   // A new page brings new rows, so the cursor starts at its top rather than
   // wherever it happened to be on the page before.
   onPageIdChanged: {
@@ -1644,7 +1613,7 @@ Item {
   // Two levels, and the second one only when it has something to say.
   //
   // The rail is ten destinations, always on screen, each on a number key. Five
-  // of them *are* a page — Overview, Network, Bluetooth, Sound, Displays — and
+  // of them *are* a page — About, Network, Bluetooth, Sound, Displays — and
   // for those the list beside the rail is not there at all: a column holding
   // one row is a column asking to be clicked through for nothing. The other
   // five open a list of pages, and Apps splits its list under two headings.
@@ -1669,7 +1638,8 @@ Item {
   // software on top.
   readonly property var navBlocks: [
     { title: "", items: [
-      { id: "overview", label: "Overview", icon: "\uf0e4", pages: ["overview"] },
+      // About first: what this machine is, before what can be changed on it.
+      { id: "about", label: "About", icon: "\uf05a", pages: ["about"] },
       { id: "net", label: "Network", icon: "\uf1eb", pages: ["network"] },
       { id: "bt", label: "Bluetooth", icon: "\uf293", pages: ["bluetooth"] }
     ] },
@@ -1693,8 +1663,7 @@ Item {
       { id: "security", label: "Security", icon: "\uf132", pages: ["security"] },
       { id: "disk", label: "Storage", icon: "\uf0a0", pages: ["disk"] },
       { id: "proc", label: "Processes", icon: "\uf080", pages: ["processes"] },
-      { id: "time", label: "Date & Time", icon: "\uf017", pages: ["datetime"] },
-      { id: "about", label: "About", icon: "\uf05a", pages: ["about"] }
+      { id: "time", label: "Date & Time", icon: "\uf017", pages: ["datetime"] }
     ] },
     { title: "Apps & Packages", items: [
       { id: "defaults", label: "Default Apps", icon: "\uf008", pages: ["apps.defaults"] },
@@ -1738,7 +1707,6 @@ Item {
   // wants the pages and not the nesting, and walking two levels everywhere it
   // asked is how the tree version grew its bugs.
   readonly property var pageTitles: ({
-    "overview": "Overview",
     "network": "Network",
     "bluetooth": "Bluetooth",
     "audio": "Audio",
@@ -1847,7 +1815,6 @@ Item {
   // which file answers to which id.
   function sectionSource(id) {
     switch (id) {
-    case "overview": return "sections/OverviewSection.qml"
     case "theme": return "sections/ThemeSection.qml"
     case "font": return "sections/FontSection.qml"
     case "wallpaper": return "sections/WallpaperSection.qml"
