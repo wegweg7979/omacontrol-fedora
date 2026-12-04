@@ -41,13 +41,9 @@ each get the design in their own colours. Never hardcode a colour in a page.
 cards on it. Anything finer stops being visible once a theme supplies the colours.
 
 **One sidebar, in blocks, and no second column.** `navBlocks` holds
-twenty-six destinations in five blocks: three unheaded at the top — About,
+twenty-five destinations in four blocks: three unheaded at the top — About,
 Network, Bluetooth, which is what people open this window for mid-task — then
-Experience, System, and Apps & Packages, and last, OmaControl, holding the
-window's own Settings. Those sit in a block of their own so a setting about
-OmaControl is never mistaken for one about the desktop — the gear's badge was
-first put on the Bar page, beside settings that belong to Omarchy's bar.
-Every destination is on screen at
+Experience, System, and Apps & Packages. Every destination is on screen at
 once. An item holding more than one page reveals those pages indented beneath
 it while it is open, so the second level exists only where there is something
 to put in it, and only for as long as you are there.
