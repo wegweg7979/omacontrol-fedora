@@ -21,10 +21,11 @@ Summary:        One window for every Omarchy and Hyprland setting
 License:        MIT
 URL:            https://github.com/wegweg7979/omacontrol-fedora
 
-# GitHub's tag archive unpacks to omacontrol-<version>/. bin/spec-sources
-# fetches it and rewrites omacontrol.spec.sources with its sha256 — a step of
-# its own, because the hash cannot exist before the tag does.
-Source0:        %{url}/archive/refs/tags/v%{version}/%{name}-%{version}.tar.gz
+# GitHub's tag archive unpacks to omacontrol-fedora-<version>/ — the repository
+# name, not the package name, which is why the prefix below is spelled out.
+# bin/spec-sources fetches it and rewrites omacontrol.spec.sources with its
+# sha256 — a step of its own, because the hash cannot exist before the tag does.
+Source0:        %{url}/archive/refs/tags/v%{version}/omacontrol-fedora-%{version}.tar.gz
 
 # Pure QML and shell scripts.
 BuildArch:      noarch
@@ -62,7 +63,7 @@ launched like any other application, Hyprland tiles it, and closing it exits the
 process.
 
 %prep
-%autosetup -n %{name}-%{version}
+%autosetup -n omacontrol-fedora-%{version}
 
 %build
 # Nothing to compile.

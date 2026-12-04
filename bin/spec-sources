@@ -17,8 +17,8 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-URL="https://github.com/wegweg7979/omacontrol-fedora/archive/refs/tags/v$VERSION/omacontrol-$VERSION.tar.gz"
-TARBALL="omacontrol-$VERSION.tar.gz"
+URL="https://github.com/wegweg7979/omacontrol-fedora/archive/refs/tags/v$VERSION/omacontrol-fedora-$VERSION.tar.gz"
+TARBALL="omacontrol-fedora-$VERSION.tar.gz"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -28,7 +28,7 @@ curl -sSfL "$URL" -o "$TMP/$TARBALL"
 
 # Proof it is the right tree, not just a redirect body: the archive must carry
 # the tag's directory, and that tree must contain this very script.
-tar -tzf "$TMP/$TARBALL" "omacontrol-$VERSION/bin/spec-sources" >/dev/null
+tar -tzf "$TMP/$TARBALL" "omacontrol-fedora-$VERSION/bin/spec-sources" >/dev/null
 
 HASH="$(sha256sum "$TMP/$TARBALL" | cut -d' ' -f1)"
 printf '%s  %s\n' "$HASH" "$TARBALL" > "$ROOT/rpm/omacontrol.spec.sources"
