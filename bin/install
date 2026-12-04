@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Install OmaControl for the current user: a launcher on PATH, a desktop entry
+# and the icon, so it shows up in the Omarchy app launcher like any other app.
+# Nothing outside $HOME is touched, so it survives image updates and rebases.
+set -euo pipefail
+
+app_dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+icon_dir=$data_home/icons/hicolor/256x256/apps
+
+mkdir -p "$HOME/.local/bin" "$data_home/applications" "$icon_dir"
+
+ln -sfn "$app_dir/bin/omacontrol" "$HOME/.local/bin/omacontrol"
+install -m 644 "$app_dir/icon.png" "$icon_dir/omacontrol.png"
+install -m 644 "$app_dir/omacontrol.desktop" "$data_home/applications/omacontrol.desktop"
+
+update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
+gtk-update-icon-cache -f -t "$data_home/icons/hicolor" >/dev/null 2>&1 || true
+
+printf 'Installed: %s -> %s\n' "$HOME/.local/bin/omacontrol" "$app_dir/bin/omacontrol"
+printf 'Desktop entry: %s\n' "$data_home/applications/omacontrol.desktop"

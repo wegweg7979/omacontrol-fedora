@@ -22,6 +22,9 @@ Item {
 
   // ---------------- window lifecycle ---------------------------------------
   readonly property bool shown: window.visible
+  // The one window this process owns; the app host reads its state to report
+  // what is actually on screen.
+  property alias window: window
 
   // While the search box is being typed into it owns the keyboard, the same
   // way an open dropdown or a field being edited does.
@@ -42,14 +45,43 @@ Item {
     return null
   }
 
+  // The screen to size against. Before mapping, window.screen can still be
+  // Quickshell's default one, so it is asked first and Hyprland second.
+  readonly property var windowScreen: {
+    if (window.backingWindowVisible) return window.screen
+    return openedOn !== null ? openedOn : focusedScreen()
+  }
+
+  // The size a page of settings is read at, and no larger than the screen it
+  // opens on. In logical points, not pixels, so a HiDPI screen gets the same
+  // window at twice the density rather than half the size. The tiler is free
+  // to give it something else.
+  readonly property size preferredWindowSize: {
+    var screen = windowScreen
+    if (!screen) return Qt.size(Style.space(1200), Style.space(860))
+    return Qt.size(Math.max(1, Math.min(Style.space(1200), screen.width - Style.space(60))),
+                   Math.max(1, Math.min(Style.space(860), screen.height - Style.space(80))))
+  }
+
   function show() {
     openedOn = focusedScreen()
     window.visible = true
     refresh()
     if (!selfCheckProcess.running) selfCheckProcess.running = true
+    // The window is a toplevel and the compositor gives it the keyboard, but
+    // the navigation keys live in a FocusScope inside it: focus has to land
+    // there or an arrow press goes nowhere.
+    Qt.callLater(function() { keyScope.forceActiveFocus() })
   }
-  function hide() { window.visible = false }
-  function close() { hide() }
+
+  // The window is the app: closing it ends the process rather than leaving a
+  // settings window nobody can reach behind.
+  function dismiss() {
+    window.visible = false
+    Qt.quit()
+  }
+  function hide() { dismiss() }
+  function close() { dismiss() }
 
   // ---------------- palette ------------------------------------------------
   // Settings tracks the foundational palette rather than a themable surface of
@@ -67,7 +99,7 @@ Item {
   readonly property string fontFamily: Style.font.family
 
   // Decoded, or a home directory with a space in it runs a path with %20 in it.
-  readonly property string helperPath: decodeURIComponent(String(Qt.resolvedUrl("bin/omacontrol")).replace(/^file:\/\//, ""))
+  readonly property string helperPath: decodeURIComponent(String(Qt.resolvedUrl("bin/omacontrol-cli")).replace(/^file:\/\//, ""))
 
   // ---------------- state --------------------------------------------------
   property var state: ({})
@@ -1002,8 +1034,7 @@ Item {
   // the header at once; the check behind it corrects the cache a moment later.
   readonly property var selfUpdate: state.selfUpdate !== undefined ? state.selfUpdate : ({})
   readonly property int selfBehind: selfUpdate.behind !== undefined ? Number(selfUpdate.behind) : 0
-  readonly property string selfId: selfUpdate.id !== undefined ? String(selfUpdate.id) : ""
-  // Read from the manifest, which is where a version is decided; the title
+  // Read from app.json, which is where a version is decided; the title
   // shows nothing until the state arrives rather than a number to correct.
   readonly property string selfVersion: selfUpdate.version !== undefined ? String(selfUpdate.version) : ""
 
@@ -1858,65 +1889,41 @@ Item {
     }
   }
 
-  // A layer-shell surface rather than an ordinary window: a toplevel is the
-  // tiler's to place, so it landed beside whatever was open and only floated
-  // for someone who had written a Hyprland rule for it by hand. On the overlay
-  // layer the settings open above the current windows on any machine, with
-  // nothing to install and nothing to configure — the same way the Omarchy
-  // menu and the bar panels do it.
-  PanelWindow {
+  // A real toplevel, not a layer surface. The window is the app now, so
+  // Hyprland tiles it like any other window and the taskbar and the switcher
+  // list it; nothing floats it on its own, and a rule saying it should is the
+  // user's to write like for anything else. The card is the window: there is no
+  // scrim behind it to dim and no click outside it to close.
+  FloatingWindow {
     id: window
     visible: false
-    // A layer surface goes to whichever screen it is given, and given none it
-    // goes to the first one — so on two monitors the settings could open on
-    // the one you are not looking at. Chosen when it opens rather than bound:
-    // a window that hops to another screen while you are reading it is worse
-    // than one that stays where it was opened.
+    title: "OmaControl"
+    color: root.background
+    // A layer surface went to whichever screen it was given, and given none it
+    // went to the first one — so on two monitors the settings could open on the
+    // one you were not looking at. Chosen when it opens rather than bound: a
+    // window that hops to another screen while you are reading it is worse than
+    // one that stays where it was opened.
     screen: root.openedOn !== null ? root.openedOn : null
-    anchors { top: true; bottom: true; left: true; right: true }
-    color: "transparent"
-    WlrLayershell.namespace: "omacontrol"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    exclusionMode: ExclusionMode.Ignore
+    implicitWidth: root.preferredWindowSize.width
+    implicitHeight: root.preferredWindowSize.height
+    // Small enough to still be a settings window on a small screen, large
+    // enough that a page of rows is readable.
+    minimumSize: Qt.size(Style.space(720), Style.space(480))
 
-    // Dimming what is behind says the settings are in front of it, and gives
-    // the click-outside-to-close target somewhere to live.
-    Rectangle {
-      anchors.fill: parent
-      color: Qt.rgba(0, 0, 0, 0.45)
-    }
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.hide()
-    }
+    // A close from the compositor (Super+Q, the taskbar, the close button a
+    // decoration draws) ends the app, the same way Escape does.
+    onClosed: root.dismiss()
 
     Rectangle {
       id: card
-      anchors.centerIn: parent
-      // One size, wherever it opens. It used to be nine tenths of the screen,
-      // which reads right on a laptop panel and falls apart on anything
-      // larger: a settings row is a name on the left and a value on the right,
-      // and at 2300 points wide those two are half a metre apart with nothing
-      // in between. So the window is the size a page of settings wants to be
-      // read at, and only a screen smaller than that shrinks it.
-      //
-      // In logical points, not pixels, so a HiDPI screen gets the same window
-      // at twice the density rather than half the size.
-      // A width the settings are read at, and the height of the screen it is
-      // on. Nine tenths either way: a settings row is a name and a value, and
-      // at 2300 points wide those two are half a metre apart — but a page of
-      // them is a list, and a list wants the room.
-      readonly property real preferredWidth: Style.space(1200)
-      width: Math.round(Math.min(preferredWidth, window.width * 0.9))
-      height: Math.round(window.height * 0.9)
+      anchors.fill: parent
       color: root.background
       radius: Style.cornerRadius
       border.width: 1
       border.color: root.hairline
 
-      // The card is not the scrim: a click that lands on it stays on it.
+      // A click that lands on the card stays on it.
       MouseArea { anchors.fill: parent }
 
     // Asked, because this is the one thing here that cannot be undone by
@@ -2136,7 +2143,7 @@ Item {
               anchors.margins: -Style.space(4)
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: if (root.selfId !== "") root.run(["plugin", "update", root.selfId])
+              onClicked: root.run(["plugin", "self-update"])
             }
           }
 

@@ -2,101 +2,71 @@
 paths:
   - "lib/{plugins,shell_config}.sh"
   - "sections/{Bar,Plugins,Idle}Section.qml"
-  - "Panel.qml"
-  - "Service.qml"
-  - "manifest.json"
   - "omacontrol.desktop"
 ---
 
 # The bar layout, and the plugin the window lives in
 
-> **Read this when:** you touch `lib/plugins.sh`, `lib/shell_config.sh`, `sections/BarSection.qml`, `sections/PluginsSection.qml`, `Service.qml`, `Panel.qml`, `manifest.json` or `omacontrol.desktop`.
+> **Read this when:** you touch `lib/plugins.sh`, `lib/shell_config.sh`, `sections/BarSection.qml`, `sections/PluginsSection.qml` or `omacontrol.desktop`.
 
-## The service owns the window
+## The process owns the window
 
-Omarchy counts a plugin as enabled when its id appears anywhere in
-`shell.json` — a `bar.layout` entry or a `plugins[]` entry. When the bar
-widget hosted the window, taking the gear out of the bar was the same thing as
-uninstalling: the `omacontrol` IPC target answered "Target not found", the
-launcher entry was deleted, and a hotkey bound to it stopped working.
+The window used to be a `service` entry point inside `omarchy-shell`: enabled
+through `plugins[]` in `shell.json`, holding the `Loader` and the IPC target,
+with `Panel.qml` as a button that forwarded to it. None of that is true now.
+`shell.qml` is the app's entry point, the `IpcHandler` target `omacontrol` is
+served by this process, and `bin/omacontrol` starts the process or reaches the
+window already running through `quickshell ipc`. Closing the window quits;
+there is no state left behind in the shell and nothing in `shell.json` for
+OmaControl to be enabled by.
 
-So `Service.qml` holds the window, its `Loader` and the `IpcHandler`; the
-shell keeps a service alive for as long as the plugin is enabled, however it
-was enabled. `Panel.qml` is only the button: it looks the service up through
-`bar.shell.serviceFor()` and forwards to it, keeping `open`/`close`/`opened`
-so `Bar.findPanelWidget` still routes `shell summon` through it. One window
-also means one window on a two-monitor setup, where each bar instance used to
-carry its own.
+The shell still tears plugins down on `reloadPlugins()`, which is why the
+Plugins page's summon-back dance below is still needed — but it no longer takes
+the window with it, since the window is not in there any more.
 
-The shell tears services down on `reloadPlugins()` as well as widgets, so the
-Plugins page's summon-back dance below is still needed.
+## The bar
 
-## The count on the gear
+OmaControl draws nothing in the bar. The gear, its badge (which switches are
+on, whether there is a network, a device nearly flat) and the `shell.json`
+settings that hung off its layout entry all went with the plugin. The same
+readings live on the Overview page, and a keybinding of the user's own is the
+way to reach the window from the keyboard.
 
-The gear carries a badge counting which of the Overview page's switches are
-on — night light, do not disturb, stay awake — and its tooltip names them.
-With no network at all the badge shows Wi-Fi-off instead, and a click opens
-the window on the Network page. "No network" is NetworkManager's overall
-state, not the Wi-Fi radio's: a docked laptop on a cable has no Wi-Fi and is
-online, and a mark there would be a false alarm every day it is docked.
-Below that, the laptop's own battery, by Omarchy's rule for its "Time to
-recharge!" warning — present, on battery, discharging, at 10 % or under — shows
-a battery-alert mark and the click opens the Power page. That one is read from
-Quickshell's UPower module in `Panel.qml`, as Omarchy's battery service reads
-it: the module is live and not gated, so it needs no watcher. Below that, a
-Bluetooth device under 10 % shows the Bluetooth variant of the mark and the
-click opens the Bluetooth page. The list is the Overview page's own
-"nearly flat" notices, so the page and the badge share one threshold;
-UPower signals each level change, so it is asked on that signal and
-otherwise every five minutes. AirPods are not on it: their battery comes from Apple's own
-broadcast, which OmaPods reads and UPower never sees.
+## What the gear's badge used to do
 
-It cannot read them the way the bar's own indicators do. Omarchy hands its
-idle, night-light and notification services only to a plugin that replaces
+Nothing reads it any more, but the reasoning is worth keeping because the
+temptation recurs: the badge stayed a shell watcher on purpose. Omarchy hands
+its idle, night-light and notification services only to a plugin that replaces
 the whole bar or declares itself a clone of `omarchy.indicators`;
 `firstPartyServiceFor` returns `null` to anyone else, quietly. Declaring the
-clone would be untrue, so `Service.qml` runs `overview watch`
-instead: one watcher however many bars there are, running only while a gear
-has said it is there. Stay awake and do not disturb are files under
-`~/.local/state/omarchy`, `nmcli monitor` reports the connection and UPower
-the batteries, so those wake it at once; night light has no file behind it, so
-the switches are asked again every minute.
+clone would have been untrue, so the service ran `overview watch` instead: one
+watcher however many bars there were, running only while a gear had said it was
+there.
 
-**Each part is asked only for its own reason.** The watcher runs for as long
-as the bar does, and a read of everything is some fifty processes. It once
-re-read everything on any wake, and UPower signals the laptop's own battery
-about once a second, plugged in or not, almost always only `UpdateTime` — so
-it read everything every second and held the load near 7. Battery and
-`DisplayDevice` signals are ignored now (the gear reads the laptop battery
-from Quickshell), the connection is asked only when NetworkManager says it
-moved, and each part keeps its own clock. Before relying on how often a
-system service signals, capture it: the old comment said "about once a
-minute", and nobody had looked. Dictation is not counted: it is
-on only while someone is speaking, and the bar shows its own mark then.
+Two lessons outlive it. **A watcher asks each part for its own reason.** A read
+of everything is some fifty processes; UPower signals the laptop's battery about
+once a second, plugged in or not, almost always only `UpdateTime` — so a
+watcher that re-read everything on any wake held the load near 7. And **capture
+how often a system service signals before trusting a comment about it**: the old
+one said "about once a minute", and nobody had looked.
 
-Each of the three can be turned off on **OmaControl → Settings** — the
-count, the network mark, and the two battery marks together — because the bar
-may already say it. They are keys of the gear's own layout entry
-(`showActiveSwitchCount`, `showNetworkWarning`, `showBatteryWarnings`), so
-`omarchy bar set` reaches them too. A mark switched off also stops sending the
-click to its page; the tooltip always names everything.
+The Overview page is where those readings live now, read by its own poll.
 
 ## The launcher entry
 
-The plugin is an app as well as a bar widget: `Service.qml` is also the
-`service` entry point that writes `~/.local/share/applications/omacontrol.desktop` from
-the template beside it, substituting the icon path, and deletes it again on
-disable or remove. Omarchy has no install hook, which is why this lives in the
-plugin rather than in a package.
+The plugin used to write it: `Service.qml` rendered
+`~/.local/share/applications/omacontrol.desktop` from a template and deleted it
+again on disable or remove, because Omarchy has no install hook. None of that
+survives the move to an app — the entry is a file in the tree now, installed by
+`bin/install` (or carried by the package), and `Exec=omacontrol` reaches the
+window through the launcher instead of `omarchy-shell omacontrol toggle`. The
+`X-OmaControl-Managed=true` marker went with the template: nothing writes over
+that path at runtime any more, so there is nothing for it to guard.
 
-Both halves guard on `X-OmaControl-Managed=true`: a file at that path without
-the marker is never written and never deleted, so a hand-written entry
-survives. Every failure in the script is a quiet exit — a launcher entry is a
-convenience, and none of it is worth interrupting the shell over.
-
-Changing either file means testing the whole cycle, not just the write:
-`omarchy plugin disable`, check the file is gone, `omarchy plugin enable`,
-check it is back, and `desktop-file-validate` what it wrote.
+A change to it is checked the way any installed entry is: `bin/install`, then
+`desktop-file-validate` on what it wrote, and once by launching it —
+`Exec=omacontrol` has to reach a window, and a typo there is invisible until
+someone presses the icon.
 
 
 ## The bar layout

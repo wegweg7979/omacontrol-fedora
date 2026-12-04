@@ -254,9 +254,17 @@ out of. And hopefully someone else finds it useful too.
 
 ## Install
 
+This fork runs as its own application, not as a bar plugin: one Quickshell
+process with one window, which you launch like anything else.
+
 ```sh
-omarchy plugin add https://github.com/twiking/omacontrol.git --enable
+bin/install      # a launcher on PATH, a desktop entry and the icon, in $HOME
 ```
+
+Then `omacontrol` from a terminal, or **OmaControl** in the app launcher.
+Closing the window quits; launching it again while it is open raises the one
+that is already there. Nothing outside `$HOME` is touched, so it survives image
+updates and rebases.
 
 ## Migrate from OmaSettings
 
@@ -298,29 +306,13 @@ $P/bin/omacontrol-migrate --apply    # carries it out
 
 ## Usage
 
-Click the gear in the bar to open the window, or find it in the launcher as
-OmaControl.
+Run `omacontrol`, or find **OmaControl** in the app launcher. The window is a
+normal one: Hyprland tiles it, the taskbar and the switcher list it, and
+Super+Q or Escape closes it, which ends the process.
 
-### The badge on the gear
-
-By default the gear shows a badge for three things:
-
-- **No network:** a click opens Network.
-- **Battery at 10 % or under**, for the laptop or a Bluetooth device: a click
-  opens Power or Bluetooth.
-- **How many of Night light, Do not disturb and Stay awake are on.**
-
-If your bar already shows any of these, turn that part off in
-**OmaControl → Settings**, or from a terminal:
-
-```sh
-omarchy bar set io.github.twiking.omacontrol showActiveSwitchCount false --json
-omarchy bar set io.github.twiking.omacontrol showNetworkWarning false --json
-omarchy bar set io.github.twiking.omacontrol showBatteryWarnings false --json
-```
-
-Hovering over the gear still lists everything, whatever the badge shows. Set an
-option back to `true` to bring that part of the badge back.
+There is no gear in the bar any more. It belonged to the plugin build, and the
+badge it drew needed a widget inside `omarchy-shell`; the app has no bar
+surface of its own. The same three readings are on the Overview page.
 
 ## How it writes
 
@@ -397,10 +389,14 @@ mutable Fedora box is answered correctly by the same code path.
 ## Remove
 
 ```sh
-omarchy plugin remove huru.omacontrol
+rm -f ~/.local/bin/omacontrol \
+      ~/.local/share/applications/omacontrol.desktop \
+      ~/.local/share/icons/hicolor/256x256/apps/omacontrol.png
 ```
 
-The launcher entry it wrote is deleted with it.
+The app's store of what it changed lives in `~/.local/state/omacontrol/`;
+settings it wrote into Hyprland's config are undoable from the window's Undo
+until you delete that.
 
 ## License
 

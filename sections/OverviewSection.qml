@@ -170,7 +170,7 @@ Ui.SectionBody {
 
         onTriggered: {
           if (modelData.update === true) {
-            if (page.app.selfId !== "") page.app.run(["plugin", "update", page.app.selfId])
+            page.app.run(["plugin", "self-update"])
           } else if (modelData.migrate === true) {
             page.app.run(["migrate", "start"])
           } else if (modelData.page !== undefined) {

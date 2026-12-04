@@ -17,7 +17,7 @@ Bash with `set -uo pipefail` (not `-e`; several reads exit non-zero normally).
 `producer | jq` is the *producer's* failure, even when jq went on to make
 perfectly good JSON out of the nothing it was given — so the fallback fires
 *as well*, and jq's answer with `[]` stapled to it is not JSON at all. It fails
-only when run through `bin/omacontrol`, which is the one place `pipefail` is
+only when run through `bin/omacontrol-cli`, which is the one place `pipefail` is
 set, so it passes every test run by hand. Use `emit_json "$(...)" '[]'` from
 `core.sh`: the value decides, not the exit status.
 
@@ -54,7 +54,7 @@ Two `jq` habits worth remembering:
 
 **Every command's output goes through `stdbuf -o0 head -c`, and the `stdbuf`
 is load-bearing.** GNU `head` holds what it reads in stdio's block buffer, so
-for as long as `bin/omacontrol` ended in a bare `head -c`, the watchers
+for as long as `bin/omacontrol-cli` ended in a bare `head -c`, the watchers
 (`audio watch`, `power watch`, `overview watch`) printed each change
 at once and the window received none of it until the buffer filled or the
 watcher died. Every test that runs a watcher to completion passes either way;
@@ -70,7 +70,7 @@ waits for the producer instead, gives the reader a second to drain, and then
 its next write, which is what killed hyprsunset the first time this was
 fixed. A command you know can start a daemon gets `>/dev/null 2>&1` anyway,
 in or out of `capture`: it costs that second, and outside `capture` it holds
-`bin/omacontrol`'s own output open.
+`bin/omacontrol-cli`'s own output open.
 
 ## Two budgets, and which one a read gets
 

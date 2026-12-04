@@ -96,7 +96,7 @@ watcher=$!
 
 # Bounded, because a fetch that should not have been made would otherwise
 # wait on the silent port for as long as git cares to.
-run() { OMACONTROL_FETCH_TIMEOUT=4 timeout 8 bash "$repo/bin/omacontrol" "$@" >/dev/null 2>&1; }
+run() { OMACONTROL_FETCH_TIMEOUT=4 timeout 8 bash "$repo/bin/omacontrol-cli" "$@" >/dev/null 2>&1; }
 run state
 run bar disable test.secretwidget
 run bar enable test.secretwidget

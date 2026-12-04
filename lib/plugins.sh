@@ -161,21 +161,22 @@ plugin_updates() {
 
 # ------------------------------------------------------- our own update
 #
-# The window is itself a plugin, and a plugin that is behind says so in its
-# own corner rather than waiting to be noticed on the Plugins page. The id
-# comes from the manifest beside this code, so a fork or a clone reports on
-# itself rather than on whoever it was forked from.
+# The window is an application now rather than a plugin in the shell, so what
+# it reports on and updates is its own tree: the version comes from app.json
+# beside this code, and the history from the checkout it is running out of —
+# which an image install does not have, and says nothing for.
 OMACONTROL_DIR="${OMACONTROL_DIR:-$(cd "$OMACONTROL_LIB/.." 2>/dev/null && pwd)}"
 
-self_id() {
-  jq -r '.id // empty' "$OMACONTROL_DIR/manifest.json" 2>/dev/null
-}
+# Kept as the key the plugin-era sweep wrote under, so a machine that has both
+# numbers does not have to throw one away to read the other.
+SELF_ID="huru.omacontrol"
+self_id() { printf '%s' "$SELF_ID"; }
 
-# The manifest is the one place a version is written, so it is the one place
-# it is read from: a copy anywhere else is a number that goes stale on the
-# release that forgets it.
+# app.json is the one place a version is written, so it is the one place it is
+# read from: a copy anywhere else is a number that goes stale on the release
+# that forgets it.
 self_version() {
-  jq -r '.version // empty' "$OMACONTROL_DIR/manifest.json" 2>/dev/null
+  jq -r '.version // empty' "$OMACONTROL_DIR/app.json" 2>/dev/null
 }
 
 # What the last sweep — the Plugins page, or self_check below — learned about
@@ -185,7 +186,7 @@ self_update_state() {
   local id version
   id=$(self_id)
   version=$(self_version)
-  [[ -n $id ]] || { echo '{"behind":0,"checkedAt":0,"version":""}'; return; }
+  [[ -n $version ]] || { echo '{"behind":0,"checkedAt":0,"version":""}'; return; }
 
   plugin_updates_cache | jq -c --arg id "$id" --arg version "$version" '
     { id: $id, version: $version, behind: ((.results[$id] // 0)), checkedAt: (.checkedAt // 0) }'
@@ -202,18 +203,16 @@ plugin_remote_signed_in() {
 # The window runs it in the background on open: it is a network round trip,
 # and nothing should wait on it.
 self_check() {
-  local id repo behind
+  local id behind
   id=$(self_id)
-  [[ -n $id ]] || return 0
-  repo="$HOME_DIR/.config/omarchy/plugins/$id"
-  [[ -d $repo/.git ]] || { self_update_state; return 0; }
+  [[ -d $OMACONTROL_DIR/.git ]] || { self_update_state; return 0; }
 
   # Not fetched with a sign-in in the address, for the reason the sweep gives.
-  if plugin_remote_signed_in "$repo"; then
+  if plugin_remote_signed_in "$OMACONTROL_DIR"; then
     behind=-3
   elif GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}" \
-     git -C "$repo" fetch -q origin HEAD 2>/dev/null; then
-    behind=$(capture git -C "$repo" rev-list --count HEAD..FETCH_HEAD || echo 0)
+     git -C "$OMACONTROL_DIR" fetch -q origin HEAD 2>/dev/null; then
+    behind=$(capture git -C "$OMACONTROL_DIR" rev-list --count HEAD..FETCH_HEAD || echo 0)
   else
     behind=-2
   fi
@@ -225,6 +224,18 @@ self_check() {
   self_update_state
 }
 
+# The update itself. A checkout pulls, and Quickshell reloads a config whose
+# files changed under it, so the window comes back on the new code; lib/ is
+# read fresh by the next call after that. A copy installed from the image has
+# no history of its own and is the image's to move forward.
+self_update() {
+  if [[ ! -d $OMACONTROL_DIR/.git ]]; then
+    die "OmaControl is installed from the image; update it with the image"
+  fi
+  git -C "$OMACONTROL_DIR" pull --ff-only || die "git pull failed in $OMACONTROL_DIR"
+  printf 'OmaControl updated.\n'
+}
+
 # ---------------------------------------------------------- applying one
 #
 # `omarchy-plugin-update <id> --yes` is entirely non-interactive: the diff and
@@ -232,38 +243,28 @@ self_check() {
 # --yes. Only the asking needed a terminal, and this window has already asked
 # — the row says how many commits are coming and what they say.
 #
-# It does not run as a child of the window, though. The shell watches the
-# plugins directory with `inotifywait -m -r` and reloads every plugin widget
-# on any change under it — this window's host included — so a `git merge` in
-# there takes the window down while the merge is still running. A child of it
-# would be killed part-way through, and the answer would die with the window
-# that asked. So the work is detached, says what it did in the cache the page
-# reads, and then brings the window back.
+# It does not run as a child of the window. A plugin update can take the shell
+# down and back up, and a detached job is one that survives to say what it did.
+# The window is no longer hosted there — its own process is untouched by the
+# shell restarting — but the job may still have to start it again, so it is
+# detached and says what it did in the cache the page reads.
 
-# Bringing the window back afterwards. The reload takes it down mid-update, so
-# the job that survived is the only thing left that knows it should return —
-# and it has to wait its turn: the shell may still be tearing down, rebuilding,
-# or (having been asked to rescan) starting the plugins up again. Summoning
-# into that lands on the panel that is going away, so this waits for the shell
-# to answer at all, lets the teardown settle, and then keeps asking.
+# Bringing the window back afterwards, through the one door that knows how to
+# start it and how to reach a window already running.
 reopen_window() {
   local page=${1:-plugins} i
-  for i in $(seq 1 60); do
-    [[ -n $(omarchy-shell shell ping 2>/dev/null) ]] && break
-    sleep 0.5
-  done
-  sleep 0.6
   for i in $(seq 1 20); do
-    omarchy-shell omacontrol showPage "$page" >/dev/null 2>&1
+    "${OMACONTROL_BIN%/*}/omacontrol" showPage "$page" >/dev/null 2>&1
     window_open && return 0
     sleep 0.5
   done
 }
 
-# The layer, not the exit code: the IPC call returns nothing either way, and a
-# summon eaten by a dying panel looks exactly like one that worked.
+# The process, not the exit code: the IPC call returns nothing either way, and
+# a summon eaten by a window that was still starting looks exactly like one
+# that worked.
 window_open() {
-  capture hyprctl layers -j | jq -e '..|select(.namespace? == "omacontrol")' >/dev/null 2>&1
+  quickshell list --all 2>/dev/null | grep -Fq "Config path: $OMACONTROL_DIR/shell.qml"
 }
 
 plugin_update_start() {

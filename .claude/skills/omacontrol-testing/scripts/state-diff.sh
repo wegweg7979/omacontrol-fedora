@@ -12,7 +12,7 @@ base="${XDG_RUNTIME_DIR:-/tmp}/omacontrol-state-baseline.json"
 # The clock, the battery and anything stamped with when it was last asked.
 # Kept here rather than in the caller so capture and compare cannot disagree.
 stable() {
-  "$root/bin/omacontrol" state 2>/dev/null \
+  "$root/bin/omacontrol-cli" state 2>/dev/null \
     | jq -S 'del(.datetime.now, .power, .pluginUpdates, .selfUpdate)'
 }
 

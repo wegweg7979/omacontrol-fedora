@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The whole of "is it done": the manifest still validates, the syntax holds,
-# the shell comes back, the window opens, and the journal has nothing to say
-# about us.
+# The whole of "is it done": the syntax holds, the app starts as its own
+# process, the window maps with a page drawn, and it has nothing to say about
+# itself on stderr.
 #
-# The since-stamp is taken before the restart rather than after, because a QML
-# error is printed while the shell is coming up — a window measured from
-# afterwards misses exactly the errors it was opened to find.
+# The app is not a plugin any more, so there is no manifest to validate and no
+# shell to restart: the window is a process of its own, started the way the
+# launcher starts it and quizzed through its own IPC target.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -15,60 +15,45 @@ cd "$root" || exit 1
 fail=0
 step() { printf '\n\033[1m── %s\033[0m\n' "$*"; }
 
-step "manifest"
-if command -v omarchy >/dev/null 2>&1; then
-  omarchy plugin validate . || fail=1
-else
-  echo "omarchy not on PATH — skipped"
-fi
-
 step "shell syntax"
-for f in bin/omacontrol bin/omacontrol-migrate lib/*.sh; do
+for f in bin/omacontrol bin/omacontrol-cli bin/omacontrol-migrate bin/install lib/*.sh; do
   [ -e "$f" ] || continue
   bash -n "$f" || { echo "  ^ $f"; fail=1; }
 done
-echo "checked $(ls lib/*.sh 2>/dev/null | wc -l) modules and 2 scripts"
+echo "checked $(ls lib/*.sh 2>/dev/null | wc -l) modules and $(ls bin | wc -l) scripts"
 
 step "qmllint (Qt 6)"
 "$here/lint-qml.sh" || fail=1
 
-since=$(date '+%Y-%m-%d %H:%M:%S')
+step "the app starts"
+./bin/omacontrol quit >/dev/null 2>&1
+rm -f "${TMPDIR:-/tmp}/omacontrol-verify.log"
+./bin/omacontrol >"${TMPDIR:-/tmp}/omacontrol-verify.log" 2>&1 &
+sleep 4
 
-step "restart shell — the bar is dead for about seven seconds"
-omarchy restart shell || fail=1
-sleep 8
-
-step "open the window"
-omarchy-shell omacontrol show >/dev/null 2>&1
-sleep 2
-# The layer existing is not the same as a page having drawn. A QML error
-# leaves the window blank with no other sign, and a blank window is a layer
-# with the same namespace and nothing in it — so the size is what is asked.
-geom=$(hyprctl layers -j 2>/dev/null \
-       | jq -r '[..|objects|select(.namespace?=="omacontrol")][0] | if .==null then "" else "\(.w) \(.h)" end')
-if [ -z "$geom" ]; then
-  echo "NOT UP — the window did not open at all"
+if ! ./bin/omacontrol status >/dev/null 2>&1; then
+  echo "NOT UP — the process did not answer its own IPC target"
   fail=1
 else
-  set -- $geom
-  if [ "${1:-0}" -gt 200 ] && [ "${2:-0}" -gt 200 ]; then
-    echo "the omacontrol layer is up and drawn, ${1}x${2}"
-  else
-    echo "UP BUT EMPTY — the layer is ${1}x${2}; a page that fails to load looks exactly like this"
+  status=$(./bin/omacontrol status)
+  echo "$status"
+  # A window mapped with a page that failed to load looks exactly like a
+  # window mapped with a page drawn: the difference is what the window says
+  # about itself, not the fact that it is there.
+  if ! jq -e '.mapped == true and .loaded == true and .page != ""' <<<"$status" >/dev/null; then
+    echo "UP BUT NOT DRAWN — see the log below"
+    fail=1
+  fi
+  geom=$(hyprctl clients -j 2>/dev/null | jq -r '[.[]|select(.title=="OmaControl")][0]
+    | if .==null then "" else "\(.size[0]) \(.size[1]) \(.floating)" end')
+  if [ -z "$geom" ]; then
+    echo "NO WINDOW — the process runs but nothing is mapped on the desktop"
     fail=1
   fi
 fi
 
-step "journal since $since"
-# Another plugin's warning names its own directory, and is not this change's
-# to answer for: one with an undefined colour failed every run here while it
-# was installed. A line that names no plugin at all is still ours to explain.
-log=$(journalctl --user --since "$since" --no-pager 2>/dev/null \
-      | grep -iE 'omacontrol|qml|binding loop|unable to assign|cannot assign|not a type|non-existent property|TypeError|ReferenceError|case mismatch' \
-      | grep -vE '/plugins/[^/ ]+/' \
-      ; journalctl --user --since "$since" --no-pager 2>/dev/null \
-      | grep -E '/plugins/io\.github\.twiking\.omacontrol/' \
-      | grep -iE 'qml|binding loop|unable to assign|cannot assign|not a type|non-existent property|TypeError|ReferenceError|case mismatch')
+step "app log"
+log=$(grep -v 'Ignoring unresolvable import' "${TMPDIR:-/tmp}/omacontrol-verify.log" 2>/dev/null)
 [ -n "$log" ] && printf '%s\n' "$log" || echo "(nothing)"
 
 # Every one of these has shipped here and none of them contains the word
@@ -83,7 +68,7 @@ fi
 
 step "verdict"
 if [ "$fail" -eq 0 ]; then
-  echo "clean — the change has been seen working"
+  echo "clean — the change has been seen working (the window is still open)"
   rm -f "${XDG_RUNTIME_DIR:-/tmp}/omacontrol-unverified"
 else
   echo "NOT clean — see above. This change is not done."

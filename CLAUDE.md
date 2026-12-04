@@ -1,27 +1,28 @@
 # OmaControl
 
-An Omarchy shell plugin: one window for the settings that otherwise live
+A settings application: one window for the settings that otherwise live
 scattered across `~/.config/omarchy/shell.json`, the Hyprland config, the
 per-application configs, and `~/.XCompose`.
 
-It runs inside `omarchy-shell` — a single long-lived Quickshell (QML) process
-that also draws the bar. There is no separate app: the plugin's service loads
-the window on first use.
+It runs as its own Quickshell process, not inside `omarchy-shell`. `shell.qml`
+is the entry point, the window belongs to the process, closing it ends the
+process, and `bin/omacontrol` starts it or reaches the window already running.
 
 ## Layout, and what each part may know
 
 ```
-manifest.json          Plugin manifest — id, kinds, entry point
-Panel.qml              The bar button; forwards show/hide/toggle to the service
-Service.qml            Owns the window (loaded on first use), the `omacontrol`
-                       IPC target, and the launcher entry
+shell.qml              The app's entry point: the `omacontrol` IPC target and
+                       the window, opened on start
+app.json               Name, version, home page — where a version is written
 SettingsWindow.qml     Window chrome, sidebar, page routing, and the state
                        every page reads. Pages reach it as `app`.
 ui/                    Presentational components + the Palette singleton
                        NavRow is the base: one row the cursor can land on.
                        SettingRow and the table rows are layouts on top of it.
 sections/              One file per page
-bin/omacontrol         Subcommand routing
+bin/omacontrol         The door: opens the window, and passes every other
+                       subcommand to bin/omacontrol-cli
+bin/omacontrol-cli     Subcommand routing — the window spawns this per call
 lib/                   One module per thing being configured
 ```
 
@@ -52,17 +53,19 @@ inside their file (`bindings.lua`), or edited in place one value at a time
 again, and every format is validated in its own terms and rolled back on
 failure. Full rules: `.claude/rules/other-peoples-files.md`.
 
-**2. A QML change is not done until the shell has been restarted.** QML is
-compiled into the long-lived Quickshell process and is not hot-reloaded, and a
-page that fails to load leaves the window blank with no other sign — so a
-`.qml` or `manifest.json` change that has not been through
-`omarchy restart shell` has not been seen working and **must not be reported
-as done**. Run `/verify`.
+**2. A QML change is not done until the window has come back on it.** QML is
+compiled into the process that is running, and a page that fails to load leaves
+the window blank with no other sign — so a `.qml` or `shell.qml` change that has
+not been seen in a window started after it has not been seen working and **must
+not be reported as done**. Quickshell watches its config and reloads on a
+change, but a reload that failed is silent: restart it deliberately with
+`bin/omacontrol` (or `bin/omacontrol quit`, then start it) and read
+`bin/omacontrol status`. Run `/verify`.
 
 `lib/` and `bin/` are different and it is worth knowing which: the window
-spawns `bash bin/omacontrol …` per call and `bin/omacontrol` re-sources every
-module at the top of each invocation, so a shell change is live on the next
-call. The exception is a watcher already running — `audio watch`,
+spawns `bash bin/omacontrol-cli …` per call and `bin/omacontrol-cli` re-sources
+every module at the top of each invocation, so a shell change is live on the
+next call. The exception is a watcher already running — `audio watch`,
 `power watch` — which holds its code until its page is closed and reopened.
 
 **3. Prefer Omarchy's own commands to reimplementing them.** They usually know
@@ -110,13 +113,13 @@ put it back. The exceptions own themselves and nothing else holds them:
 
 ## The loop
 
-`/verify` runs it: validate the manifest, `bash -n` over `lib/` and `bin/`,
-qmllint against a recorded baseline, restart the shell, open the window, check
-it **drew** rather than merely opened, and read the journal from before the
-restart onwards.
+`/verify` runs it: `bash -n` over `lib/` and `bin/`, qmllint against a recorded
+baseline, start the app the way the launcher does, ask it through its own IPC
+target whether the window is **mapped with a page drawn** rather than merely
+open, and read the app's own log.
 
-QML errors surface **only** in the journal, and the ones that matter here do
-not contain the word "error" — a binding loop, an undefined reaching a
+QML errors surface **only** on the app's stderr, and the ones that matter here
+do not contain the word "error" — a binding loop, an undefined reaching a
 QString, a page that failed to load, an ambiguous import reported as "File name
 case mismatch".
 

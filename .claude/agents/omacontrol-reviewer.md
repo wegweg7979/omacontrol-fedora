@@ -56,6 +56,6 @@ polled by the page that wants it; a reporting page's command missing from
 For each finding: `file:line`, the rule it breaks, and what would go wrong for
 a user. Rank by what a user would actually notice. If the change is clean, say
 so in one line — do not manufacture findings. Finish by saying whether the change needs
-`omarchy restart shell` and whether it has had one. QML and `manifest.json` do;
-`lib/` and `bin/` do not — the window spawns `bash bin/omacontrol …` per call
-and every module is re-sourced each time.
+the app restarted and whether it has had one. QML (`*.qml`, `shell.qml`) does;
+`lib/` and `bin/` do not — the window spawns `bash bin/omacontrol-cli …` per
+call and every module is re-sourced each time.

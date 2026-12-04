@@ -2,3 +2,8 @@ CLAUDE.local.md
 .claude/settings.local.json
 .claude/claude-status/
 .claude/worktrees/
+
+# The shell's UI kit, linked in beside the app so `import qs.*` resolves. Made
+# by bin/omacontrol on a checkout, baked in by the package on an install.
+/Commons
+/Ui
