@@ -163,8 +163,7 @@ packages_stale() {
 
 # Asked on open, and free to ask: the age is compared here rather than in the
 # page, so the page may ask as often as it likes and only a check that is
-# actually owed costs a sync. The same shape as `news fetch`, for the same
-# reason.
+# actually owed costs a sync.
 packages_fetch() {
   local at
   at=$(packages_pending_cached | jq -r '.checkedAt // 0' 2>/dev/null)

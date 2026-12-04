@@ -22,10 +22,10 @@ and the window is open, exactly as Network and Bluetooth do.
 `slicesSuffice` in `SettingsWindow.qml` names them, so a command of theirs
 re-reads *nothing*: the page that asked for it polls, and it is the only thing
 that has to hear back. Ending a process, mounting a stick or taking a snapshot
-changes nothing this window holds. It now covers ten commands rather than
-three — `overview`, `disk`, `processes`, `packages`, `apps`, `usage`, `news`
-and `about`, plus `workspaces` and `display`, which are not reporting pages but
-have the same property: what they change is not in the document.
+changes nothing this window holds. It covers `disk`, `processes`, `packages`,
+`apps`, `usage` and `about`, plus `hosts`, `workspaces` and `display`, which are
+not reporting pages but have the same property: what they change is not in the
+document.
 
 `plugin` is the one that polls *and* keeps its slices. Switching a plugin on
 changes `plugins` in the document, so it is not in `slicesSuffice`; what the

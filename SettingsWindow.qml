@@ -1389,9 +1389,9 @@ Item {
 
   // A live page's own reader, re-run once the write it asked for has actually
   // finished. Pages used to call their poller on the line after `run`, which
-  // races the write: `news read` marks a headline in the store while the poll
-  // that would notice is already reading it, so the star cleared five seconds
-  // later on the next tick instead of at once.
+  // races the write: `processes kill` removes a row from the store while the
+  // poll that would notice is already reading it, so the row lingered five
+  // seconds later instead of going at once.
   function pollFor(args) {
     if (!args || args.length === 0) return
     switch (String(args[0])) {

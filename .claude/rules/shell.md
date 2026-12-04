@@ -55,7 +55,7 @@ Two `jq` habits worth remembering:
 **Every command's output goes through `stdbuf -o0 head -c`, and the `stdbuf`
 is load-bearing.** GNU `head` holds what it reads in stdio's block buffer, so
 for as long as `bin/omacontrol-cli` ended in a bare `head -c`, the watchers
-(`audio watch`, `power watch`, `overview watch`) printed each change
+(`audio watch`, `power watch`) printed each change
 at once and the window received none of it until the buffer filled or the
 watcher died. Every test that runs a watcher to completion passes either way;
 only reading its first line while it is still running shows the difference.

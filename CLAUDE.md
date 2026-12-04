@@ -107,8 +107,7 @@ setting:
 **Most of the store is not settings** — `hypr`/`hyprOriginal`, `written`,
 `devices`, `monitors`, `bindings` and `extras` exist to say what changed and
 put it back. The exceptions own themselves and nothing else holds them:
-`windowRules`, `workspaceRules`, `barHidden`, `newsRead`, `newsSeeded`,
-`dismissed`, `monitorsSchema`.
+`windowRules`, `workspaceRules`, `barHidden`, `monitorsSchema`.
 
 ## The loop
 
@@ -138,7 +137,7 @@ without performing one, read `render_managed_lua`.
 | --- | --- |
 | `other-peoples-files.md` `shell.md` `changed-and-reset.md` `omarchy-commands.md` | `lib/`, `bin/` |
 | `hyprland.md` `displays.md` `workspaces.md` | the compositor, monitors, window rules |
-| `reporting-pages.md` `news.md` `bar-and-plugins.md` | the pages that report, the feed, the bar and plugin lifecycle |
+| `reporting-pages.md` `bar-and-plugins.md` | the pages that report, the bar and plugin lifecycle |
 | `qml.md` `navigation.md` `design.md` `search.md` | anything the reader sees or types at |
 | `migration.md` | `bin/omacontrol-migrate` |
 

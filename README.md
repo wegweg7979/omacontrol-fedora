@@ -360,7 +360,7 @@ applying the tmux option, and rolled back if it fails.
 | `checkupdates`, `expac`      | Packages                                              |
 | `yay`                        | AUR updates on the Packages page                      |
 | `fastfetch`                  | About                                                 |
-| `curl`                       | The news cache, if anything asks for it from a terminal |
+| `curl`                       | The Network page's public address and speed test |
 
 Only `jq` is required. A page whose tool is missing says so instead of failing.
 Nothing here needs root, and nothing is installed on your behalf.

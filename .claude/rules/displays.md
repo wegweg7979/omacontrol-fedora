@@ -117,6 +117,6 @@ in other people's configs), `devices`, `monitors`, `bindings`, and `extras`
 (animation speed, full opacity). The exceptions are the things that exist
 nowhere else because nothing else owns them: `windowRules` and `workspaceRules`
 (the Workspaces page), `barHidden` (a disabled widget's whole object and where
-it sat), `newsRead` / `newsSeeded`, `dismissed`, and `monitorsSchema`. Delete
+it sat), and `monitorsSchema`. Delete
 the store and no *setting* is lost — but those go with it.
 
