@@ -14,7 +14,7 @@
 %global debug_package %{nil}
 
 Name:           omacontrol
-Version:        2.0.0
+Version:        2.0.1
 Release:        1%{?dist}
 Summary:        One window for every Omarchy and Hyprland setting
 
@@ -126,6 +126,13 @@ test -L %{buildroot}%{_datadir}/%{name}/Commons
 %{_datadir}/applications/omacontrol.desktop
 
 %changelog
+* Tue Dec 22 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 2.0.1-1
+- The window opens on About; the Overview page is gone, taking its poller, the
+  news fetch and the attention and migration offers with it.
+- The overview and news modules go with the page they served: two subcommands
+  fewer in the CLI and no outbound request in the window.
+- The window's own Settings page is dropped; settings live where they always
+  did.
 * Fri Dec 04 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 2.0.0-1
 - First release as an app: the window is its own Quickshell process with its own
   IPC target instead of a plugin Omarchy's shell hosts. Closing it quits,
