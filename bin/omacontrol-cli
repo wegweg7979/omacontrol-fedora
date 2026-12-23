@@ -34,7 +34,7 @@
 #                    image, what is layered on it, and what is staged
 #   image.sh         the image itself: the rebase a new one needs, and the config
 #                    payload a replay puts back into $HOME
-#   security.sh      what can reach this machine, and how you sign in to it
+#   security.sh      what can reach this machine, and how you sign in
 #   hosts.sh         /etc/hosts, read; edited only in the reader's own editor
 #   usage.sh         what the coding agent has been spending
 #   apps.sh          every application, and what this desktop does with it
@@ -96,6 +96,11 @@ case ${1:-state} in
     cat >&2 <<'USAGE'
 usage:
   omacontrol state
+  omacontrol image state | plan [address]   the image, its rebase plan, its payload
+  omacontrol image replay [--no-theme] [--no-reload]
+                                   replay the image's config payload, in a terminal
+  omacontrol image rebase [address]         hand a rebase to a terminal (sudo there)
+  omacontrol image notice [--mark]          is there anything worth saying about it
   omacontrol set <key> <value>
   omacontrol reset <key>|--all           (puts a setting back the way it was found)
   omacontrol plugin enable|disable|remove|update <id> | plugin updates

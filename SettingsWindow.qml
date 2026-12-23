@@ -414,10 +414,6 @@ Item {
   function pollImagePlan() { pollInto(imagePlanPoll, ["image", "plan"]) }
   Poller { id: imagePlanPoll; onParsed: function(value) { root.imagePlanLive = value } }
 
-  // Which side of the world this window is on, for a page that only exists on
-  // one of them.
-  readonly property string distroMode: state.mode !== undefined ? String(state.mode) : "arch"
-
   // Read when the Network page opens and when the window comes back to it:
   // the file is only ever changed in an editor this window hands off to, and
   // the window is hidden for as long as that takes.
@@ -1105,8 +1101,10 @@ Item {
     case "apps.herdr": return state.herdr === undefined || state.herdr.installed !== false
     // An image host has deployments, a rebase and a config payload. An Arch
     // machine has none of the three, and a page about them would be a page of
-    // rows with nothing behind it.
-    case "image": return distroMode !== "arch"
+    // rows with nothing behind it. Absent is not Arch: the page is asked for by
+    // name before the first state read lands, and refusing it then would open
+    // the window on About instead of the page the caller named.
+    case "image": return state.mode === undefined || String(state.mode) !== "arch"
     default: return true
     }
   }

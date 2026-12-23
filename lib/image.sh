@@ -9,7 +9,8 @@
 # answer them — `omarchy-hurunagus-configs --plan` (which files a replay would
 # create or stash) and `hurubase --check <address>` (the preflight a rebase
 # would run, refusals and all) — and a page that disagreed with the tool that
-# applies the change would be worse than no page. This module only reads them.
+# applies the change would be worse than no page. This module reads them, and
+# hands the two runs themselves to a terminal (see "the two runs" below).
 
 # Where the image keeps the payload it replays into $HOME, and the Flatpaks it
 # suggests rather than installs.
@@ -219,11 +220,155 @@ image_plan() {
     '{"available":true}'
 }
 
+
+# ------------------------------------------------------------- the two runs
+#
+# Neither run happens in this process. A replay rewrites $HOME and a rebase
+# reboots the box; both tools print progress, ask questions, and — for the
+# rebase — need root. So they run in a terminal, where a prompt is a prompt and
+# a password is typed into sudo and nowhere else. This follows the menu's own
+# rebase wrapper for the same reason: the window decides that this is worth
+# doing, the terminal does it.
+
+# The terminal the desktop launches things in, the same one the rebase wrapper
+# picks. Detached, so the caller is not left waiting on a window: the command
+# line ends with its own "press enter to close".
+image_terminal() {
+  local line=$1 term
+  if command -v omarchy-launch-or-focus-tui >/dev/null 2>&1; then
+    setsid omarchy-launch-or-focus-tui "bash -c $(printf '%q' "$line")" >/dev/null 2>&1 &
+    return 0
+  fi
+  for term in kitty foot alacritty; do
+    if command -v "$term" >/dev/null 2>&1; then
+      setsid "$term" -e bash -c "$line" >/dev/null 2>&1 &
+      return 0
+    fi
+  done
+  return 1
+}
+
+# An address a rebase may be handed. hurubase refuses the same three things
+# itself; a row that launches a terminal should not do so for a typo.
+image_ref_reason() {
+  local ref=${1:-}
+  [[ -n $ref ]] || { echo "no image address"; return 1; }
+  case $ref in
+    *[[:space:]\'\"]*) echo "an image address has no spaces or quotes: '$ref'"; return 1 ;;
+    *nvidia*) echo "this project does not ship nvidia-flavoured images: '$ref'"; return 1 ;;
+  esac
+  [[ $ref == */*:* ]] || { echo "'$ref' is not an image address (registry/owner/name:tag)"; return 1; }
+  return 0
+}
+
+# The payload's own tool, run. In a terminal already, it runs here: its output
+# and its exit status are then the caller's, which is what someone typing this
+# wants. From the window there is nowhere for that output to go, so it gets a
+# terminal of its own.
+image_replay_run() {
+  local tool flags="" flag
+  tool=$(image_replay_tool) || die "omarchy-hurunagus-configs is not on this machine"
+  for flag in "$@"; do
+    case $flag in
+      --no-theme|--no-reload) flags+=" $flag" ;;
+      *) die "image replay: unknown option '$flag'" ;;
+    esac
+  done
+
+  # Asked of stdin, not stdout: bin/omacontrol-cli pipes everything it prints
+  # through a bounded head, so its own stdout is never a terminal — but a person
+  # running this has one on stdin, and the window does not.
+  if [[ -t 0 ]]; then
+    # shellcheck disable=SC2086 # flags is a list of known words, built above
+    "$tool" $flags
+    return
+  fi
+
+  image_terminal "$(printf '%q' "$tool")$flags; printf '\n[press enter to close] '; read -r _" \
+    || die "no terminal to run the replay in"
+  printf '{"started":true,"tool":"%s","inTerminal":true}\n' "$tool"
+}
+
+# A rebase, handed to a terminal under sudo. hurubase asks its own questions
+# there, one at a time, exactly as it does from the menu.
+image_rebase_run() {
+  local hurubase ref reason
+  ref=${1:-}
+  [[ -n $ref ]] || ref=$(image_booted_ref)
+  reason=$(image_ref_reason "$ref") || die "$reason"
+  hurubase=$(image_hurubase) \
+    || die "hurubase is not installed; the menu's Rebase row fetches one on first use"
+
+  # stdin, for the reason above: sudo and hurubase both read /dev/tty, and a
+  # caller with no terminal cannot answer either of them.
+  if [[ -t 0 ]]; then
+    sudo "$hurubase" "$ref"
+    return
+  fi
+
+  image_terminal "sudo $(printf '%q' "$hurubase") $(printf '%q' "$ref"); printf '\n[press enter to close] '; read -r _" \
+    || die "no terminal to hand the rebase to"
+  printf '{"started":true,"ref":"%s","inTerminal":true}\n' "$ref"
+}
+
+# ------------------------------------------------------- saying so at login
+#
+# The image's autostart entry asks this, not the page. It answers one question —
+# is there something about the image worth a window today — and remembers the
+# image it said it for: a drift that is still there at the next login has
+# already been said, and a box that repeats itself every morning is a box whose
+# notices stop being read.
+image_notice_state() {
+  printf '%s' "${XDG_STATE_HOME:-$HOME/.local/state}/omacontrol/image-notice.json"
+}
+
+image_notice_read() {
+  local file
+  file=$(image_notice_state)
+  [[ -f $file ]] && { read_file "$file" | jq -c . 2>/dev/null && return; }
+  echo '{}'
+}
+
+image_notice() {
+  local seen version replay changes offers due=false reason=""
+  seen=$(image_notice_read)
+  version=$(fedora_image | jq -r '.version // ""')
+  replay=$(image_replay)
+  changes=$(( $(jq -r '.create // 0' <<<"$replay") + $(jq -r '.backup // 0' <<<"$replay") ))
+  offers=$(image_flatpaks | jq -r '.offered | length')
+
+  if (( changes > 0 )) && [[ $version != "$(jq -r '.seenImage // ""' <<<"$seen")" ]]; then
+    due=true reason="configs"
+  elif (( offers > 0 )) && [[ $(jq -r '.flatpaksOffered // false' <<<"$seen") != true ]]; then
+    due=true reason="flatpaks"
+  fi
+
+  jq -cn --arg version "$version" --arg reason "$reason" --argjson due "$due" \
+    --argjson changes "$changes" --argjson offers "$offers" \
+    --argjson seen "$seen" \
+    '{ due: $due, reason: $reason, version: $version, changes: $changes,
+       offers: $offers, seen: $seen }'
+}
+
+image_notice_mark() {
+  local file version body
+  file=$(image_notice_state)
+  version=$(fedora_image | jq -r '.version // ""')
+  body=$(jq -cn --arg version "$version" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{ seenImage: $version, seenAt: $at, flatpaksOffered: true }')
+  printf '%s\n' "$body" | write_file "$file" managed \
+    || die "could not record that the notice was shown"
+  printf '%s\n' "$body"
+}
+
 image_cmd() {
   local action=${1:-}
   case $action in
     state) image_state ;;
     plan) shift; image_plan "${1:-}" ;;
+    replay) shift; image_replay_run "$@" ;;
+    rebase) shift; image_rebase_run "${1:-}" ;;
+    notice) shift; [[ ${1:-} == --mark ]] && image_notice_mark || image_notice ;;
     *) die "unknown image action '$action'" ;;
   esac
 }

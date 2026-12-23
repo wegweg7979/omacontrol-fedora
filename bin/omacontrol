@@ -4,8 +4,10 @@
 # The window is its own Quickshell process, not a surface Omarchy's shell hosts,
 # so this is the one door to it: no argument opens it, and a launch while it is
 # already up asks the running window to come forward rather than starting a
-# second one. Every other word is a subcommand of bin/omacontrol-cli, the state
-# reader and mutator the window itself calls.
+# second one. `--notice` is the exception: it opens the window only when the
+# image has something to say, which is what the autostart entry calls. Every
+# other word is a subcommand of bin/omacontrol-cli, the state reader and
+# mutator the window itself calls.
 set -euo pipefail
 
 app_dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
@@ -85,6 +87,18 @@ case ${1:-open} in
       exec quickshell ipc -i "$running" call omacontrol showPage "$page"
     fi
     start "$page" ;;
+  # What the image's autostart entry calls: open on the Image page only when
+  # there is something to say about the image, and remember that it was said.
+  # A window at login that announces nothing is a window people learn to close.
+  --notice)
+    if bash "$helper" image notice 2>/dev/null | jq -e '.due == true' >/dev/null 2>&1; then
+      bash "$helper" image notice --mark >/dev/null 2>&1 || true
+      if [[ -n $running ]]; then
+        exec quickshell ipc -i "$running" call omacontrol showPage image
+      fi
+      start image || true
+    fi
+    exit 0 ;;
   status)
     if [[ -z $running ]]; then
       printf '{"running":false}\n'
