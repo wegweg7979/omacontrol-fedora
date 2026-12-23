@@ -113,6 +113,10 @@ state_slice() {
     fonts) jq -cn --argjson v "$(state_fonts)" '{ fonts: $v }' ;;
     nightlight) jq -cn --argjson v "$(nightlight_enabled)" '{ nightlight: $v }' ;;
 
+    # Which side of the world this window is on, so a page that only exists on
+    # one of them is gated by that rather than by `command -v`, which sees the
+    # same binaries from an Arch host as from a Fedora one.
+    mode) jq -cn --arg v "$(omacontrol_distro)" '{ mode: $v }' ;;
     hypr) jq -cn --argjson v "$(state_hypr)" '{ hypr: $v }' ;;
     hyprChanged) jq -cn --argjson v "$(state_changed)" '{ hyprChanged: $v }' ;;
     monitors) jq -cn --argjson v "$(state_monitors)" '{ monitors: $v }' ;;
@@ -178,7 +182,7 @@ state() {
   # Named slices answer on their own; with nothing named, the whole document.
   if (( $# > 0 )); then state_slices "$@"; return; fi
 
-  local cfg themes fonts theme font nightlight hypr hyprchanged searchindex monitors compose plugins pluginupdates selfupdate agents groups iconfonts datetime herdr textscale workspaces branding
+  local cfg themes fonts theme font nightlight hypr hyprchanged searchindex monitors compose plugins pluginupdates selfupdate agents groups iconfonts datetime herdr textscale workspaces branding mode
   cfg=$(read_shell_json)
 
   # Before the block, both of them: this is the one part of a state read that
@@ -188,6 +192,7 @@ state() {
   menu_entries >/dev/null
 
   par_begin
+  par_run mode omacontrol_distro
   par_run themes state_themes
   par_run fonts state_fonts
   par_run theme state_theme
@@ -222,6 +227,7 @@ state() {
   par_run searchsources search_index
   par_wait
 
+  mode=$(par_get mode arch)
   themes=$(par_get themes '[]')
   fonts=$(par_get fonts '[]')
   theme=$(par_get theme)
@@ -286,6 +292,7 @@ state() {
       displays: entries($monitors; "Displays"; "label"; "name") }'''))
 
   jq -cn \
+    --arg mode "$mode" \
     --argjson cfg "$cfg" \
     --argjson themes "${themes:-[]}" \
     --argjson fonts "${fonts:-[]}" \
@@ -315,6 +322,7 @@ state() {
     --argjson audio "${audio:-{\}}" \
     --arg textScale "${textscale:-1}" \
     '{
+      mode: $mode,
       theme: $theme,
       themes: $themes,
       font: $font,

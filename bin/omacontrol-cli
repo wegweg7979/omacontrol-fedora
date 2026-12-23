@@ -32,6 +32,8 @@
 #   packages.sh      what pacman has, and what it is waiting to do
 #   packages-fedora.sh  the same page for rpm, Flatpak and mise: what is in the
 #                    image, what is layered on it, and what is staged
+#   image.sh         the image itself: the rebase a new one needs, and the config
+#                    payload a replay puts back into $HOME
 #   security.sh      what can reach this machine, and how you sign in to it
 #   hosts.sh         /etc/hosts, read; edited only in the reader's own editor
 #   usage.sh         what the coding agent has been spending
@@ -49,7 +51,7 @@ OMACONTROL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 # itself: it is started from the window's own copy, which is not on any PATH.
 OMACONTROL_BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
-for module in core distro store hypr devices monitors workspaces shell_config compose plugins menu herdr tmux neovim bindings themes wifi bluetooth power audio disk processes packages packages-fedora security hosts apps usage about branding migrate setters state; do
+for module in core distro store hypr devices monitors workspaces shell_config compose plugins menu herdr tmux neovim bindings themes wifi bluetooth power audio disk processes packages packages-fedora image security hosts apps usage about branding migrate setters state; do
   # shellcheck source=/dev/null
   source "$OMACONTROL_LIB/$module.sh"
 done
@@ -83,6 +85,7 @@ case ${1:-state} in
   processes) shift; processes_cmd "$@" ;;
   migrate) shift; migrate_cmd "$@" ;;
   packages) shift; packages_cmd "$@" ;;
+  image) shift; image_cmd "$@" ;;
   security) shift; security_cmd "$@" ;;
   hosts) shift; hosts_cmd "$@" ;;
   apps) shift; apps_cmd "$@" ;;

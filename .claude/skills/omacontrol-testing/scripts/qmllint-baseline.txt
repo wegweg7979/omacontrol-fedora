@@ -62,6 +62,7 @@
 18	Warning	sections/DiskSection.qml	var declaration in block scope is hoisted to function scope
 15	Warning	sections/DisplaysSection.qml	var declaration in block scope is hoisted to function scope
 1	Warning	sections/IdleSection.qml	var declaration in block scope is hoisted to function scope
+1	Warning	sections/ImageSection.qml	Member "caption" not found on type "QObject" [missing-property]
 6	Warning	sections/NetworkSection.qml	Member "caption" not found on type "QObject" [missing-property]
 2	Warning	sections/NetworkSection.qml	Member "hairline" not found on type "QObject" [missing-property]
 1	Warning	sections/NetworkSection.qml	Member "heading" not found on type "QObject" [missing-property]

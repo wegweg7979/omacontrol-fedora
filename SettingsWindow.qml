@@ -400,6 +400,24 @@ Item {
   function pollSecurity() { pollInto(securityPoll, ["security", "poll"]) }
   Poller { id: securityPoll; onParsed: function(value) { root.securityLive = value } }
 
+  // The image and what a replay would do are cheap local reads, so they poll
+  // with the page. The rebase preflight is not: it asks the registry for the
+  // target's digest, which is why it is asked once on opening and again only
+  // when the reader asks.
+  property var imageLive: null
+  readonly property var image: imageLive !== null ? imageLive : ({})
+  function pollImage() { pollInto(imagePoll, ["image", "state"]) }
+  Poller { id: imagePoll; onParsed: function(value) { root.imageLive = value } }
+
+  property var imagePlanLive: null
+  readonly property var imagePlan: imagePlanLive !== null ? imagePlanLive : ({})
+  function pollImagePlan() { pollInto(imagePlanPoll, ["image", "plan"]) }
+  Poller { id: imagePlanPoll; onParsed: function(value) { root.imagePlanLive = value } }
+
+  // Which side of the world this window is on, for a page that only exists on
+  // one of them.
+  readonly property string distroMode: state.mode !== undefined ? String(state.mode) : "arch"
+
   // Read when the Network page opens and when the window comes back to it:
   // the file is only ever changed in an editor this window hands off to, and
   // the window is hidden for as long as that takes.
@@ -1085,6 +1103,10 @@ Item {
     case "apps.tmux": return state.tmux === undefined || state.tmux.installed !== false
     case "apps.nvim": return state.nvim === undefined || state.nvim.installed !== false
     case "apps.herdr": return state.herdr === undefined || state.herdr.installed !== false
+    // An image host has deployments, a rebase and a config payload. An Arch
+    // machine has none of the three, and a page about them would be a page of
+    // rows with nothing behind it.
+    case "image": return distroMode !== "arch"
     default: return true
     }
   }
@@ -1404,6 +1426,7 @@ Item {
       case "apps": pollApps(); return
       case "usage": pollUsage(); return
       case "about": pollAbout(); return
+      case "image": pollImage(); return
       // The command has returned, so the wait is over either way.
       case "wifi": wifiConnecting = ""; pollWifi(); return
       // A new theme brings a new set of wallpapers with it, so both lists are
@@ -1441,6 +1464,7 @@ Item {
       case "apps": return []
       case "usage": return []
       case "about": return []
+      case "image": return []
       case "set": return slicesForKey(args.length > 1 ? args[1] : "")
     }
     return []
@@ -1460,6 +1484,7 @@ Item {
     return command === "disk" || command === "processes"
       || command === "packages" || command === "apps" || command === "usage"
       || command === "about"
+      || command === "image"
       // Opening an editor changes nothing until the editor is closed.
       || command === "hosts"
       // Brightness is the screen in front of you and nothing this window holds.
@@ -1662,6 +1687,10 @@ Item {
       { id: "idle", label: "Idle & Lock", icon: "\uf023", pages: ["idle"] },
       { id: "security", label: "Security", icon: "\uf132", pages: ["security"] },
       { id: "disk", label: "Storage", icon: "\uf0a0", pages: ["disk"] },
+      // What the machine is running and how it moves to the next one. Beside
+      // Storage because both answer "what is on this machine", and the image is
+      // the part of it a disk cannot show.
+      { id: "image", label: "Image", icon: "\uf1b2", pages: ["image"] },
       { id: "proc", label: "Processes", icon: "\uf080", pages: ["processes"] },
       { id: "time", label: "Date & Time", icon: "\uf017", pages: ["datetime"] }
     ] },
@@ -1728,6 +1757,7 @@ Item {
     "processes": "Processes",
     "datetime": "Date & Time",
     "about": "About",
+    "image": "Image",
     "apps.list": "Apps",
     "apps.defaults": "Defaults",
     "packages": "Packages",
@@ -1816,6 +1846,7 @@ Item {
     case "packages": return "sections/PackagesSection.qml"
     case "usage": return "sections/UsageSection.qml"
     case "about": return "sections/AboutSection.qml"
+    case "image": return "sections/ImageSection.qml"
     case "disk": return "sections/DiskSection.qml"
     case "processes": return "sections/ProcessesSection.qml"
     case "security": return "sections/SecuritySection.qml"
