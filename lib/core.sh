@@ -235,6 +235,8 @@ read_file() {
 # The backup path is predictable, so it is never written through: a symlink
 # sitting there is treated as "already taken" rather than followed, and the
 # copy is created exclusively by linking a fresh sibling into place.
+# It sits beside the name the caller gave, so a config symlinked into a
+# dotfiles repo keeps its pristine copy in ~/.config, not in the repo.
 backup_once() {
   local file=$1 bak tmp
   bak="$file.omacontrol.bak"
@@ -245,7 +247,12 @@ backup_once() {
   # either: the caller aborts rather than changing something it could not copy.
   read_file "$file" >"$tmp" || { rm -f "$tmp"; return 1; }
   chmod --reference="$file" "$tmp" 2>/dev/null
-  ln "$tmp" "$bak" 2>/dev/null
+  # The link is what makes the backup atomic-if-absent: it fails rather than
+  # replacing one that appeared in between. A filesystem without hardlinks —
+  # exFAT, some FUSE mounts — refuses it outright, and there the copy is made
+  # instead. A write we cannot back up is not one to carry out, so both failing
+  # is the caller's abort.
+  ln "$tmp" "$bak" 2>/dev/null || cp -n "$tmp" "$bak" 2>/dev/null || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
 }
 
