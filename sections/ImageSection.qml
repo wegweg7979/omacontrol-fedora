@@ -15,6 +15,13 @@ Ui.SectionBody {
   id: root
   property var app: null
 
+  // Lists are capped: a machine whose $HOME has never been seeded drifts on the
+  // whole payload, and a repeater of eighty rows that rebuilds every ten
+  // seconds is jank plus eighty keyboard stops for a list nobody reads to the
+  // end. The count above says how many there are.
+  readonly property int changeCap: 25
+  readonly property int offerCap: 12
+
   readonly property var image: app.image
   readonly property var plan: app.imagePlan
 
@@ -25,21 +32,30 @@ Ui.SectionBody {
 
   readonly property var changed: replay.changes !== undefined ? replay.changes : []
   readonly property int changedCount: changed.length
+  readonly property var changedShown: changed.slice(0, changeCap)
+  readonly property int changedMore: Math.max(0, changedCount - changeCap)
   readonly property var pluginsOff: replay.pluginsOff !== undefined ? replay.pluginsOff : []
   readonly property var offers: flatpakState.offered !== undefined ? flatpakState.offered : []
+  readonly property var offersShown: offers.slice(0, offerCap)
+  readonly property int offersMore: Math.max(0, offers.length - offerCap)
+  readonly property int refusedEntries: Number(replay.refused || 0)
   readonly property string ref: image.ref !== undefined ? String(image.ref) : ""
 
   readonly property var planSections: plan.sections !== undefined ? plan.sections : []
   readonly property int refusals: Number(plan.refusals || 0)
   readonly property int warnings: Number(plan.warnings || 0)
   readonly property bool planChecked: plan.available === true
+  readonly property bool planSkipped: plan.skipped !== undefined && String(plan.skipped) !== ""
+  readonly property bool planIncomplete: planChecked && !planSkipped && plan.completed === false
+  readonly property string planError: plan.error !== undefined ? String(plan.error) : ""
 
   readonly property bool staged: deployment.staged === true
   readonly property bool replayDue: changedCount > 0
-  readonly property bool rebaseHalfway: rebaseState.step !== undefined && String(rebaseState.step) !== ""
+  readonly property bool rebaseRecorded: rebaseState.recorded === true
+  readonly property bool rebaseKnown: rebaseRecorded && rebaseState.step !== undefined
 
   // The plan as one list of rows, each carrying the heading it introduces. The
-  // sections are the tool's own — Plan, Running system, Target, Warnings — and
+  // sections are hurubase's own — Plan, Running system, Target, Warnings — and
   // keeping their order and their words is the point of quoting it at all.
   readonly property var planRows: {
     let out = []
@@ -61,11 +77,11 @@ Ui.SectionBody {
   // where it can wrap.
   function pairsOn(text) { return String(text).match(/^(\S.*?)\s{2,}(\S.*)$/) !== null }
   function labelOf(text) {
-    var m = String(text).match(/^(\S.*?)\s{2,}(\S.*)$/)
+    let m = String(text).match(/^(\S.*?)\s{2,}(\S.*)$/)
     return m ? m[1] : ""
   }
   function valueOf(text) {
-    var m = String(text).match(/^(\S.*?)\s{2,}(\S.*)$/)
+    let m = String(text).match(/^(\S.*?)\s{2,}(\S.*)$/)
     return m ? m[2] : String(text)
   }
 
@@ -86,20 +102,27 @@ Ui.SectionBody {
 
   // ------------------------------------------------------------------ banner
   //
-  // The order that matters: a rebase already half done, a new image staged,
-  // configs drifted from the one running. One box, because each is a fact about
-  // the whole machine rather than a line of it.
+  // The order that matters: a rebase under way, a new image staged, configs
+  // drifted from the one running. One box, because each is a fact about the
+  // whole machine rather than a line of it.
   Ui.CalloutCard {
-    visible: root.rebaseHalfway
+    visible: !searchHidden && root.rebaseRecorded
     glyph: "\uf021"
-    label: "A rebase to " + (root.known(root.rebaseState.target) ? String(root.rebaseState.target) : "another image") + " is half done"
-    detail: "Step " + root.rebaseState.step + " was started"
-      + (root.known(root.rebaseState.started) ? " " + root.rebaseState.started : "")
-      + ". Reboot, then run the same rebase again: hurubase completes it and walks the fixes."
+    label: root.rebaseKnown
+      ? "A rebase to " + (root.known(root.rebaseState.target) ? String(root.rebaseState.target) : "another image") + " is half done"
+      : "A rebase is under way"
+    // hurubase keeps its record root-only, so the step and the address are only
+    // there when the file happens to be readable. Not knowing which step is no
+    // reason to say nothing: the preflight is skipped while it is there.
+    detail: root.rebaseKnown
+      ? "Step " + root.rebaseState.step + " was started"
+        + (root.known(root.rebaseState.started) ? " " + root.rebaseState.started : "")
+        + ". Reboot, then run the same rebase again: hurubase completes it and walks the fixes."
+      : "hurubase recorded one in /var/lib/hurubase/state. Reboot, then run the same rebase again: it completes and walks the fixes. The plan below is not asked until it is finished."
   }
 
   Ui.CalloutCard {
-    visible: !root.rebaseHalfway && root.staged
+    visible: !searchHidden && !root.rebaseRecorded && root.staged
     glyph: "\uf0a9"
     label: "A new image is staged"
     detail: (root.known(root.deployment.stagedVersion) ? String(root.deployment.stagedVersion) : "It")
@@ -107,7 +130,7 @@ Ui.SectionBody {
   }
 
   Ui.CalloutCard {
-    visible: !root.rebaseHalfway && !root.staged && root.replayDue
+    visible: !searchHidden && !root.rebaseRecorded && !root.staged && root.replayDue
     glyph: "\uf0c5"
     label: root.changedCount + (root.changedCount === 1 ? " config file drifts" : " config files drift") + " from the image"
     detail: "A replay copies each one beside itself and writes the image's copy. They are listed under Files a replay would change."
@@ -132,20 +155,20 @@ Ui.SectionBody {
       value: root.known(root.deployment.ref) ? String(root.deployment.ref) : root.ref
     }
 
-    Ui.Divider { visible: Number(root.deployment.at || 0) > 0 }
+    Ui.Divider { visible: !searchHidden && Number(root.deployment.at || 0) > 0 }
 
     Ui.SpecRow {
-      visible: Number(root.deployment.at || 0) > 0
+      visible: !searchHidden && Number(root.deployment.at || 0) > 0
       label: "Installed"
       value: root.app.formatWhen(root.deployment.at)
     }
 
     // Where hurubase records the rebase it started — its own file, so the page
-    // knows which step the machine is on rather than inferring it.
-    Ui.Divider { visible: root.rebaseHalfway }
+    // knows one is under way rather than inferring it from the deployments.
+    Ui.Divider { visible: !searchHidden && root.rebaseKnown }
 
     Ui.SpecRow {
-      visible: root.rebaseHalfway
+      visible: !searchHidden && root.rebaseKnown
       label: "Rebase"
       value: "step " + root.rebaseState.step
         + (root.known(root.rebaseState.started) ? " · " + root.rebaseState.started : "")
@@ -154,8 +177,9 @@ Ui.SectionBody {
 
   // ------------------------------------------------------------- update plan
   Ui.SettingGroup {
+    id: planGroup
     title: "Update plan"
-    note: root.planChecked && root.known(root.plan.ref)
+    note: root.planChecked && !root.planSkipped && root.known(root.plan.ref)
       ? "hurubase's preflight for " + root.plan.ref + ". Nothing here runs it."
       : "The preflight a rebase runs, in hurubase's own words."
     framed: true
@@ -165,39 +189,59 @@ Ui.SectionBody {
       label: "Preflight"
       description: !root.planChecked
         ? "hurubase is not on this machine yet. The menu's Rebase row fetches it, and this page reads it from there."
-        : (root.known(root.plan.error) ? String(root.plan.error) : "")
+        : root.planNote()
 
+      // Offered whatever the last answer was: a machine that had no hurubase
+      // when the page opened can have one a minute later, and nothing else on
+      // the page would ask again.
       Ui.Chip {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.planChecked
         text: "Check again"
         onClicked: root.app.pollImagePlan()
       }
     }
 
+    // A run that did not finish is not a verdict. A timeout or a usage error
+    // prints no plan lines at all, which would otherwise read as a clean
+    // preflight with zero refusals and zero warnings.
+    Ui.NoticeRow {
+      width: parent.width
+      visible: !searchHidden && root.planIncomplete
+      glyph: "\uf071"
+      urgent: true
+      label: "The preflight did not finish (exit " + root.plan.exit + ")"
+      description: "Nothing below it is a verdict on this rebase."
+    }
+
     // Counted beside the plan rather than described: a refusal is exactly why
     // hurubase's own Apply is off, so it is the number to see first.
-    Ui.Divider { visible: root.planChecked }
+    Ui.Divider { visible: !searchHidden && root.planChecked && !root.planSkipped }
 
     Ui.ReadingRow {
-      visible: root.planChecked
+      visible: !searchHidden && root.planChecked && !root.planSkipped
       label: "Refusals"
       value: String(root.refusals)
     }
 
-    Ui.Divider { visible: root.planChecked }
+    Ui.Divider { visible: !searchHidden && root.planChecked && !root.planSkipped }
 
     Ui.ReadingRow {
-      visible: root.planChecked
+      visible: !searchHidden && root.planChecked && !root.planSkipped
       label: "Warnings"
       value: String(root.warnings)
     }
   }
 
-  // The plan itself, under the tool's own headings.
+  function planNote() {
+    if (root.planSkipped) return "Not asked: a rebase is recorded. hurubase --check is not read-only while one is — it continues it — so the plan waits until that rebase is finished."
+    return root.planError
+  }
+
+  // The plan itself, under hurubase's own headings.
   Ui.SettingGroup {
-    visible: root.planRows.length > 0
+    id: planRowsGroup
+    visible: !planRowsGroup.searchEmpty && root.planRows.length > 0
     title: "What hurubase says"
     framed: false
     rowSpacing: Style.space(8)
@@ -229,7 +273,7 @@ Ui.SectionBody {
 
         Ui.NoticeRow {
           width: parent.width
-          visible: planRow.problem
+          visible: !searchHidden && planRow.problem
           glyph: planRow.kind === "error" ? "\uf06a" : "\uf071"
           urgent: planRow.kind === "error"
           label: planRow.text
@@ -237,7 +281,7 @@ Ui.SectionBody {
 
         Ui.ReadingRow {
           width: parent.width
-          visible: !planRow.problem
+          visible: !searchHidden && !planRow.problem
           label: planRow.paired ? root.labelOf(planRow.text) : ""
           description: planRow.paired ? "" : planRow.text
           value: planRow.paired ? root.valueOf(planRow.text) : ""
@@ -249,7 +293,8 @@ Ui.SectionBody {
   // --------------------------------------------------------- config payload
   Ui.SettingGroup {
     title: "Config payload"
-    note: root.known(root.image.payload) ? "Compared against " + root.image.payload + "." : ""
+    note: root.image.payload !== undefined && root.known(root.image.payload)
+      ? "Compared against " + root.image.payload + "." : ""
     framed: true
     rowSpacing: Style.space(10)
 
@@ -278,17 +323,30 @@ Ui.SectionBody {
       label: "Would be backed up"
       value: String(Number(root.replay.backup || 0))
     }
+
+    // The payload entries a replay would refuse to touch. The tool says so on
+    // its own error stream, which the reader does not carry — so it is counted
+    // separately rather than letting the totals above quietly understate.
+    Ui.Divider { visible: !searchHidden && root.refusedEntries > 0 }
+
+    Ui.ReadingRow {
+      visible: !searchHidden && root.refusedEntries > 0
+      label: "Refused"
+      description: "A replay would leave these alone; the tool says why when it runs."
+      value: String(root.refusedEntries)
+    }
   }
 
   Ui.SettingGroup {
-    visible: root.changedCount > 0
+    id: changedGroup
+    visible: !changedGroup.searchEmpty && root.changedCount > 0
     title: "Files a replay would change"
     note: "Each is copied to <name>.pre-hurunagus-<timestamp> before the image's version is written."
     framed: true
     rowSpacing: Style.space(10)
 
     Repeater {
-      model: root.changed
+      model: root.changedShown
 
       delegate: Column {
         id: changedRow
@@ -305,8 +363,14 @@ Ui.SectionBody {
           value: changedRow.action === "create" ? "create" : "back up"
         }
 
-        Ui.Divider { visible: changedRow.index < root.changedCount - 1 }
+        Ui.Divider { visible: changedRow.index < root.changedShown.length - 1 }
       }
+    }
+
+    Ui.ReadingRow {
+      visible: !searchHidden && root.changedMore > 0
+      label: "…"
+      value: root.changedMore + (root.changedMore === 1 ? " more file" : " more files")
     }
   }
 
@@ -314,7 +378,8 @@ Ui.SectionBody {
   // file — so a plugin of the reader's the image's copy does not name loses its
   // slot, and the row carries the command that puts it back.
   Ui.SettingGroup {
-    visible: root.pluginsOff.length > 0
+    id: pluginsGroup
+    visible: !pluginsGroup.searchEmpty && root.pluginsOff.length > 0
     title: "Plugins a replay would switch off"
     framed: true
     rowSpacing: Style.space(10)
@@ -343,14 +408,15 @@ Ui.SectionBody {
 
   // -------------------------------------------------------------- flatpaks
   Ui.SettingGroup {
-    visible: root.offers.length > 0
+    id: flatpaksGroup
+    visible: !flatpaksGroup.searchEmpty && root.offers.length > 0
     title: "Flatpaks the image suggests"
     note: "From the image's own list; nothing is installed from here."
     framed: true
     rowSpacing: Style.space(10)
 
     Repeater {
-      model: root.offers
+      model: root.offersShown
 
       delegate: Column {
         id: offerRow
@@ -368,8 +434,14 @@ Ui.SectionBody {
           value: "not installed"
         }
 
-        Ui.Divider { visible: offerRow.index < root.offers.length - 1 }
+        Ui.Divider { visible: offerRow.index < root.offersShown.length - 1 }
       }
+    }
+
+    Ui.ReadingRow {
+      visible: !searchHidden && root.offersMore > 0
+      label: "…"
+      value: root.offersMore + (root.offersMore === 1 ? " more flatpak" : " more flatpaks")
     }
   }
 }

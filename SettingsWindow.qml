@@ -407,7 +407,7 @@ Item {
   property var imageLive: null
   readonly property var image: imageLive !== null ? imageLive : ({})
   function pollImage() { pollInto(imagePoll, ["image", "state"]) }
-  Poller { id: imagePoll; onParsed: function(value) { root.imageLive = value } }
+  Poller { id: imagePoll; dedupe: true; onParsed: function(value) { root.imageLive = value } }
 
   property var imagePlanLive: null
   readonly property var imagePlan: imagePlanLive !== null ? imagePlanLive : ({})
@@ -452,12 +452,23 @@ Item {
     signal parsed(var value)
     property var owedCommand: null
 
+    // A reader that answers the same thing every ten seconds — the Image page's
+    // payload plan does, until the payload or $HOME changes — would otherwise
+    // hand the page a new object each poll and have every repeater under it
+    // rebuild its rows for nothing.
+    property bool dedupe: false
+    property string lastText: ""
+
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         try {
+          if (poller.dedupe && text === poller.lastText) return
           var next = JSON.parse(text)
-          if (next !== null && typeof next === "object") poller.parsed(next)
+          if (next !== null && typeof next === "object") {
+            poller.lastText = text
+            poller.parsed(next)
+          }
         } catch (e) {
           // Left as it was.
         }
@@ -1099,12 +1110,13 @@ Item {
     case "apps.tmux": return state.tmux === undefined || state.tmux.installed !== false
     case "apps.nvim": return state.nvim === undefined || state.nvim.installed !== false
     case "apps.herdr": return state.herdr === undefined || state.herdr.installed !== false
-    // An image host has deployments, a rebase and a config payload. An Arch
-    // machine has none of the three, and a page about them would be a page of
-    // rows with nothing behind it. Absent is not Arch: the page is asked for by
-    // name before the first state read lands, and refusing it then would open
-    // the window on About instead of the page the caller named.
-    case "image": return state.mode === undefined || String(state.mode) !== "arch"
+    // Only an image host has deployments, a rebase and a config payload. An
+    // Arch machine and a mutable Fedora one have none of the three, and a page
+    // about them would be rows of zeroes with nothing behind it. Absent is not
+    // Arch: the page is asked for by name before the first state read lands,
+    // and refusing it then would open the window on About instead of the page
+    // the caller named.
+    case "image": return state.mode === undefined || String(state.mode) === "fedora-ostree"
     default: return true
     }
   }
