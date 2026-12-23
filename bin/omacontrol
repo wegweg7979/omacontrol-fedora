@@ -47,6 +47,14 @@ instance() {
 
 running=$(instance) || true
 
+# Is the image notice due? A function so `--notice` can ask once and act on the
+# answer, rather than a pipeline whose status reaches `set -e`.
+quickshell_notice_due() {
+  local answer
+  answer=$(bash "$helper" image notice 2>/dev/null) || return 1
+  jq -e '.due == true' >/dev/null 2>&1 <<<"$answer"
+}
+
 # Opening on a named page means starting an app that outlives the caller, so it
 # is started detached and then told which page to show; opening the window is
 # the foreground process the launcher stays behind.
@@ -91,12 +99,16 @@ case ${1:-open} in
   # there is something to say about the image, and remember that it was said.
   # A window at login that announces nothing is a window people learn to close.
   --notice)
-    if bash "$helper" image notice 2>/dev/null | jq -e '.due == true' >/dev/null 2>&1; then
-      bash "$helper" image notice --mark >/dev/null 2>&1 || true
-      if [[ -n $running ]]; then
-        exec quickshell ipc -i "$running" call omacontrol showPage image
+    # Marked only once the window is actually up: a notice spent on a window
+    # that never opened is a notice nobody sees, and the flatpak half of it
+    # would then never fire again. The ipc call is not `exec` for that reason —
+    # something has to still be running to mark it.
+    if quickshell_notice_due; then
+      if [[ -n $running ]] && quickshell ipc -i "$running" call omacontrol showPage image >/dev/null 2>&1; then
+        bash "$helper" image notice --mark >/dev/null 2>&1 || true
+      elif start image; then
+        bash "$helper" image notice --mark >/dev/null 2>&1 || true
       fi
-      start image || true
     fi
     exit 0 ;;
   status)

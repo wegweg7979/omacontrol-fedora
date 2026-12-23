@@ -39,6 +39,7 @@ Ui.SectionBody {
   readonly property var offersShown: offers.slice(0, offerCap)
   readonly property int offersMore: Math.max(0, offers.length - offerCap)
   readonly property int refusedEntries: Number(replay.refused || 0)
+  readonly property bool replayIncomplete: replay.available === true && replay.complete === false
   readonly property string ref: image.ref !== undefined ? String(image.ref) : ""
 
   readonly property var planSections: plan.sections !== undefined ? plan.sections : []
@@ -52,7 +53,7 @@ Ui.SectionBody {
   readonly property bool staged: deployment.staged === true
   readonly property bool replayDue: changedCount > 0
   readonly property bool rebaseRecorded: rebaseState.recorded === true
-  readonly property bool rebaseKnown: rebaseRecorded && rebaseState.step !== undefined
+  readonly property bool rebaseKnown: rebaseRecorded && root.known(rebaseState.step)
 
   // The plan as one list of rows, each carrying the heading it introduces. The
   // sections are hurubase's own — Plan, Running system, Target, Warnings — and
@@ -145,7 +146,6 @@ Ui.SectionBody {
     Ui.SpecRow {
       label: "Version"
       value: root.known(root.deployment.version) ? String(root.deployment.version) : ""
-      tag: root.staged ? "staged" : ""
     }
 
     Ui.Divider {}
@@ -177,7 +177,6 @@ Ui.SectionBody {
 
   // ------------------------------------------------------------- update plan
   Ui.SettingGroup {
-    id: planGroup
     title: "Update plan"
     note: root.planChecked && !root.planSkipped && root.known(root.plan.ref)
       ? "hurubase's preflight for " + root.plan.ref + ". Nothing here runs it."
@@ -261,7 +260,11 @@ Ui.SectionBody {
         width: parent.width
 
         Text {
-          visible: planRow.heading !== ""
+          // A plain Text has no search binding of its own to compose with, so
+          // it asks the window. Headings go entirely while a term is in play:
+          // the rows under them are what the search is about, and a heading
+          // over two surviving rows of twelve says nothing true.
+          visible: planRow.heading !== "" && root.app.searching !== true
           width: parent.width
           text: planRow.heading.toUpperCase()
           color: Ui.Palette.muted
@@ -324,6 +327,17 @@ Ui.SectionBody {
       value: String(Number(root.replay.backup || 0))
     }
 
+    // A plan that stopped early is a prefix, and a prefix of a payload plan is
+    // not a small one: the tool's own summary line is what says it finished.
+    Ui.NoticeRow {
+      width: parent.width
+      visible: !searchHidden && root.replayIncomplete
+      glyph: "\uf071"
+      urgent: true
+      label: "The payload plan did not finish"
+      description: "The counts above are what was read before it stopped."
+    }
+
     // The payload entries a replay would refuse to touch. The tool says so on
     // its own error stream, which the reader does not carry — so it is counted
     // separately rather than letting the totals above quietly understate.
@@ -363,7 +377,7 @@ Ui.SectionBody {
           value: changedRow.action === "create" ? "create" : "back up"
         }
 
-        Ui.Divider { visible: changedRow.index < root.changedShown.length - 1 }
+        Ui.Divider { visible: !searchHidden && changedRow.index < root.changedShown.length - 1 }
       }
     }
 
@@ -401,7 +415,7 @@ Ui.SectionBody {
           description: "Bring it back with omarchy plugin enable " + pluginRow.pluginId
         }
 
-        Ui.Divider { visible: pluginRow.index < root.pluginsOff.length - 1 }
+        Ui.Divider { visible: !searchHidden && pluginRow.index < root.pluginsOff.length - 1 }
       }
     }
   }
@@ -434,7 +448,7 @@ Ui.SectionBody {
           value: "not installed"
         }
 
-        Ui.Divider { visible: offerRow.index < root.offersShown.length - 1 }
+        Ui.Divider { visible: !searchHidden && offerRow.index < root.offersShown.length - 1 }
       }
     }
 

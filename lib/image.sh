@@ -16,7 +16,7 @@
 # suggests rather than installs.
 OMACONTROL_PAYLOAD=${OMACONTROL_PAYLOAD:-/usr/share/hurunagus/config}
 OMACONTROL_PAYLOAD_FLATPAKS=${OMACONTROL_PAYLOAD_FLATPAKS:-/usr/share/hurunagus/flatpaks.list}
-OMACONTROL_REBASE_STATE=${OMACONTROL_REBASE_STATE:-/var/lib/hurubase/state}
+OMACONTROL_REBASE_STATE=${OMACONTROL_REBASE_STATE:-${HURUBASE_VAR_STATE:-/var/lib/hurubase}/state}
 
 # The registry address a deployment came from, with the transport prefixes
 # rpm-ostree and bootc put in front of it taken off. Same list hurubase's
@@ -115,12 +115,17 @@ image_replay() {
   # Both streams, one run: the action lines are on stdout and the refusals are
   # named on stderr, and the parser below only reads lines that begin with an
   # action, so the prose that comes with them costs nothing.
-  plan=$(read_bounded err "$OMACONTROL_READ_TIMEOUT" "$tool" --plan) || true
+  plan=$(read_bounded err "${OMACONTROL_REPLAY_TIMEOUT:-15}" "$tool" --plan) || true
   refused=$(printf '%s' "$plan" | grep -oE 'refuse [0-9]+' | awk '{s += $2} END {print s + 0}')
+  # The tool ends with a summary line. Without it the read was cut short, and a
+  # prefix of a plan counted as a whole one is a wrong answer, not a small one.
+  complete=false
+  grep -q 'leave .* unchanged' <<<"$plan" && complete=true
 
   emit_json "$(printf '%s\n' "$plan" \
     | awk -F'\t' '$1 ~ /^(identical|create|backup)$/ && NF >= 2 { print $1 "\t" $2 }' \
-    | jq -R -n -c --argjson off "$(image_plugins_off)" --argjson refused "${refused:-0}" '
+    | jq -R -n -c --argjson off "$(image_plugins_off)" --argjson refused "${refused:-0}" \
+        --argjson complete "${complete:-false}" '
         [ inputs | split("\t") | { action: .[0], path: .[1] } ] as $files
         | { available: true,
             files: ($files | length),
@@ -128,6 +133,7 @@ image_replay() {
             create: ([ $files[] | select(.action == "create") ] | length),
             backup: ([ $files[] | select(.action == "backup") ] | length),
             refused: $refused,
+            complete: $complete,
             changes: [ $files[] | select(.action != "identical") ],
             pluginsOff: $off }')" '{"available":true}'
 }
@@ -189,17 +195,15 @@ image_state() {
   # an `rpm-ostree status`, and reading one after the wait would put a second
   # serial call in front of every poll.
   par_run ref image_booted_ref
-  par_run staged image_staged_ref
   par_wait
 
-  local deployment rebase replay flatpaks hurubase replay_tool ref staged
+  local deployment rebase replay flatpaks hurubase replay_tool ref
 
   deployment=$(emit_json "$(par_get deployment '{}')" '{}')
   rebase=$(emit_json "$(par_get rebase '{"recorded":false}')" '{}')
   replay=$(emit_json "$(par_get replay '{}')" '{}')
   flatpaks=$(emit_json "$(par_get flatpaks '{"offered":[],"total":0}')" '{}')
   ref=$(par_get ref '')
-  staged=$(par_get staged '')
   hurubase=$(image_hurubase || true)
   replay_tool=$(image_replay_tool || true)
   par_end
@@ -210,7 +214,6 @@ image_state() {
     --argjson replay "$replay" \
     --argjson flatpaks "$flatpaks" \
     --arg ref "${ref:-}" \
-    --arg stagedRef "${staged:-}" \
     --arg hurubase "${hurubase:-}" \
     --arg replayTool "${replay_tool:-}" \
     --arg payload "${OMACONTROL_PAYLOAD:-}" \
@@ -219,7 +222,6 @@ image_state() {
        replay: $replay,
        flatpaks: $flatpaks,
        ref: $ref,
-       stagedRef: $stagedRef,
        tools: { hurubase: $hurubase, replay: $replayTool },
        payload: $payload }'
 }
@@ -241,17 +243,22 @@ OMACONTROL_PLAN_TIMEOUT=${OMACONTROL_PLAN_TIMEOUT:-45}
 
 image_plan() {
   local tool ref out rc reason
-  tool=$(image_hurubase) || { printf '{"available":false}'; return; }
-
+  # The rebase guard comes before anything else — including the hunt for
+  # hurubase: mid-rebase the answer is "not now", and it does not become "not
+  # installed" just because the tool is missing.
   if [[ -e $OMACONTROL_REBASE_STATE ]]; then
-    printf '{"available":true,"skipped":"rebase-recorded"}'
+    printf '{"available":true,"skipped":"rebase-recorded","sections":[]}'
     return
   fi
 
+  tool=$(image_hurubase) || { printf '{"available":false,"sections":[]}'; return; }
+
   ref=${1:-}
   if [[ -n $ref ]]; then
+    ref=$(printf '%s' "$ref" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
     reason=$(image_ref_reason "$ref") || {
-      jq -cn --arg error "$reason" '{ available: true, ref: "", error: $error, exit: 2, sections: [] }'
+      jq -cn --arg error "$reason" \
+        '{ available: true, ref: "", error: $error, exit: 2, completed: false, sections: [] }'
       return
     }
   else
@@ -262,7 +269,7 @@ image_plan() {
     [[ -n $ref ]] || ref=$(image_booted_ref)
   fi
   if [[ -z $ref ]]; then
-    printf '{"available":true,"ref":"","error":"cannot read the address this machine booted from"}'
+    printf '{"available":true,"ref":"","error":"no deployment could be read, so there is nothing to plan for","exit":2,"completed":false,"sections":[]}'
     return
   fi
 
@@ -299,7 +306,12 @@ image_plan() {
             ref: $ref,
             tool: $tool,
             exit: $rc,
-            completed: (($rc == 0) or ($rc == 1)),
+            # hurubase exits 1 both for "refused, see the refusals" and for an
+            # early die (unreachable registry, unreadable deployments). The two
+            # are told apart by whether it got as far as printing its headings:
+            # an early failure prints one error line under no heading at all.
+            completed: (($rc == 0)
+                        or (($rc == 1) and ([ $sections[] | select(.title != "") ] | length > 0))),
             sections: $sections,
             refusals: ([ $sections[].items[] | select(.kind == "error") ] | length),
             warnings: ([ $sections[].items[] | select(.kind == "warning") ] | length) }')" \
