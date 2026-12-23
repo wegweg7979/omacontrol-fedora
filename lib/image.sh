@@ -116,7 +116,10 @@ image_replay() {
   # named on stderr, and the parser below only reads lines that begin with an
   # action, so the prose that comes with them costs nothing.
   plan=$(read_bounded err "${OMACONTROL_REPLAY_TIMEOUT:-15}" "$tool" --plan) || true
-  refused=$(printf '%s' "$plan" | grep -oE 'refuse [0-9]+' | awk '{s += $2} END {print s + 0}')
+  # Only the summary line counts: an action line is a path, and a path is free
+  # to contain the words "refuse 2".
+  refused=$(printf '%s' "$plan" | grep -E 'would create [0-9]+' \
+    | grep -oE 'refuse [0-9]+' | awk '{s += $2} END {print s + 0}')
   # The tool ends with a summary line. Without it the read was cut short, and a
   # prefix of a plan counted as a whole one is a wrong answer, not a small one.
   complete=false
