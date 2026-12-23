@@ -29,6 +29,17 @@
 
 set -uo pipefail
 
+# core.sh carries the jq wrapper that keeps --arg/--argjson values off argv
+# (see that file's header). This script has to use it too: it rewrites
+# shell.json, and anything that reads it must not put its contents on a
+# command line. lib/ sits beside bin/ in both the dev tree and the RPM.
+OMACONTROL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" 2>/dev/null && pwd)"
+if [[ -n $OMACONTROL_LIB && -f $OMACONTROL_LIB/core.sh ]]; then
+  # shellcheck source=/dev/null
+  source "$OMACONTROL_LIB/core.sh"
+fi
+unset OMACONTROL_LIB
+
 OLD_ID="io.github.twiking.omasettings"
 NEW_ID="io.github.twiking.omacontrol"
 
