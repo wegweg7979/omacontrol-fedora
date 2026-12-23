@@ -323,7 +323,8 @@ wifi_state() {
   local enabled device networks connection band
   enabled=$(capture nmcli -t -f WIFI general status | head -n1)
   device=$(wifi_device)
-  networks=$([[ $enabled == enabled ]] && wifi_networks "$device" || echo '[]')
+  networks='[]'
+  [[ $enabled == enabled ]] && networks=$(emit_json "$(wifi_networks "$device")" '[]')
   connection=$(wifi_connection "$device")
   band=$(wifi_band)
 

@@ -100,7 +100,7 @@ monitor_rekey_to_description() {
 # built from its width and height: the picker compares what it is set to
 # against the options it offers, and 59.99700 matches none of them.
 monitor_live() {
-  capture hyprctl -j monitors all | jq -c '
+  emit_json "$(capture hyprctl -j monitors all | jq -c '
     [ .[] | . as $m
       | ([$m.availableModes[]? | sub("Hz$"; "")]
          | reduce .[] as $x ([]; if index($x) then . else . + [$x] end)) as $modes
@@ -137,7 +137,7 @@ monitor_live() {
                         | first)
                        // "\($m.width)x\($m.height)@\($m.refreshRate | floor)")
                  else "preferred" end),
-          connected: true } ]' 2>/dev/null || echo '[]'
+          connected: true } ]' 2>/dev/null || true)" '[]'
 }
 
 # What a display says about itself that Hyprland does not pass on: whether it

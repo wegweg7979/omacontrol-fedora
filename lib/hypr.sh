@@ -172,7 +172,7 @@ hypr_state() {
   done
   [[ -n $batch ]] || { echo '{}'; return; }
 
-  capture hyprctl -j --batch "${batch% ; }" | jq -s -c --arg pairs "$pairs" '
+  emit_json "$(capture hyprctl -j --batch "${batch% ; }" | jq -s -c --arg pairs "$pairs" '
     def value(o; t):
       if t == "int" then (o.int // 0)
       # Gaps come back as a CSS-style "2 2 2 2" box rather than an int; the
@@ -191,7 +191,7 @@ hypr_state() {
         | { key: .[0], answer: $answers[.[1]], type: .[2] }
         | select(.answer != null)
         | { key: .key, value: value(.answer; .type) } ]
-    | from_entries' 2>/dev/null || echo '{}'
+    | from_entries' 2>/dev/null || true)" '{}'
 }
 
 lua_value() {

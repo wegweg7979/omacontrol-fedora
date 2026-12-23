@@ -40,10 +40,12 @@ case "$ver" in
   *" 6."*) ;;
   *) echo "lint-qml: $lint reports '$ver' — not a Qt 6 qmllint, refusing (set OMACONTROL_QMLLINT to a Qt 6 binary)" >&2; exit 2 ;;
 esac
+# The baseline records which qmllint made it, so a version bump reads as one.
+ver_num=$(printf '%s\n' "$ver" | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
 
 imports="${XDG_RUNTIME_DIR:-/tmp}/omacontrol-qsimports"
 mkdir -p "$imports"
 ln -sfn /usr/share/omarchy/shell "$imports/qs"
 
 "$lint" -I "$imports" "$root"/*.qml "$root"/ui/*.qml "$root"/sections/*.qml 2>&1 \
-  | ROOT="$root" python3 "$(dirname "${BASH_SOURCE[0]}")/qmllint-filter.py" "$@"
+  | ROOT="$root" QMLLINT_VERSION="$ver_num" python3 "$(dirname "${BASH_SOURCE[0]}")/qmllint-filter.py" "$@"

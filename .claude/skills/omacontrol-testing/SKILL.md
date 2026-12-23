@@ -50,17 +50,23 @@ Two things about it are deliberate:
 The `qmllint` on `PATH` is Qt 5's and Quickshell is Qt 6: Qt 5's cannot parse
 a typed function signature — `function show(): void`, which `IpcHandler`
 requires — and exits 255 with no output when it meets one, so a file with one is
-never linted by it and a clean run from it is worth nothing. The script uses
-`/usr/lib/qt6/bin/qmllint` and links the `qs` import root Quickshell aliases.
+never linted by it and a clean run from it is worth nothing. The script looks
+for a Qt 6 binary — `$OMACONTROL_QMLLINT`, then `/usr/lib64/qt6/bin/qmllint` on
+Fedora, then `/usr/lib/qt6/bin/qmllint` on Arch — asks it `--version`, and
+refuses anything that does not answer 6.x with exit 2, so a host without one
+fails loudly instead of passing unverified. It links the `qs` import root
+Quickshell aliases.
 
 Qt 6's emits about two hundred findings on a clean tree, because it cannot
 type the `Style` and `ShellColor` singletons, the parent chain a row walks to reach
 its page, or anything reached through a `Loader`'s `item`. Excusing those by
 *category* was tried and removed 679 findings out of 679 — an undefined
 identifier anywhere read as clean. So `qmllint-baseline.txt` records a
-known-good tree and the script reports the difference. Regenerate it with
-`--update` when a real fix removes findings, and read the diff before
-committing it.
+known-good tree and the script reports the difference. Its first line records
+which qmllint recorded it (`# qmllint 6.12.1`): a run under a different version
+says so, because a Qt bump otherwise shows up as a diff nobody can explain.
+Regenerate it with `--update` when a real fix removes findings, and read the
+diff before committing it.
 
 The authoritative check is still the app loading the file. qmllint passes
 nearly everything regardless of merit.

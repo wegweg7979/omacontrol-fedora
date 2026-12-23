@@ -80,22 +80,25 @@ paths:
 - `qmllint` on `PATH` is Qt 5's (`qt5-declarative`), and Quickshell is Qt 6.
   It cannot parse a typed function signature — `function show(): void`, which
   `IpcHandler` requires — and exits 255 with no output when it meets one, so
-  `Panel.qml` never gets linted by it. It also passes nearly everything else
+  `shell.qml` never gets linted by it. It also passes nearly everything else
   regardless of merit, which makes a clean run from it worth nothing. Use the
-  Qt 6 binary, and give it the `qs.*` root, which Quickshell aliases to the
+  Qt 6 binary — `$OMACONTROL_QMLLINT`, else
+  `/usr/lib64/qt6/bin/qmllint` on Fedora or `/usr/lib/qt6/bin/qmllint` on Arch;
+  `lint-qml.sh` finds it, asks its version and refuses anything that does not
+  answer 6.x — and give it the `qs.*` root, which Quickshell aliases to the
   shell directory:
 
   ```bash
   mkdir -p /tmp/qsimports && ln -sfn /usr/share/omarchy/shell /tmp/qsimports/qs
-  /usr/lib/qt6/bin/qmllint -I /tmp/qsimports SettingsWindow.qml sections/*.qml
+  /usr/lib64/qt6/bin/qmllint -I /tmp/qsimports shell.qml ui/*.qml sections/*.qml
   ```
 
   What is left on a clean tree is missing-property and nothing else: members
   of Omarchy's `Style` and colour singletons, which declare their groups as
   untyped objects; `node.app` on the walk a row makes up to its page; and a
-  `Loader`'s `item`. Typing that last one in `Service.qml` would name
-  `SettingsWindow` there and compile the whole window at shell start, which
-  is the cost loading it on first use exists to avoid.
+  `Loader`'s `item`. Typing that last one on the loader would import
+  `SettingsWindow` and compile the whole window at shell start, which is the
+  cost loading it on first use exists to avoid.
 
   Every page is qualified: a page's root is `id: page`, and a name read from
   inside a row or a delegate says whose it is. Qt 6.12's qmllint reports each

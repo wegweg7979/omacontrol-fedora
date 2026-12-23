@@ -50,15 +50,26 @@ def main() -> int:
     repo = os.environ.get("ROOT", "")
     found = parse(sys.stdin, repo)
     total = sum(found.values())
+    # Which qmllint recorded the baseline, pinned in the file's first line: a
+    # Qt bump changes counts with no code change, and the diff that follows is
+    # unreadable without knowing that is why.
+    version = os.environ.get("QMLLINT_VERSION", "")
 
     if "--update" in sys.argv:
-        BASELINE.write_text("".join(f"{n}\t{k}\n" for k, n in sorted(found.items())))
+        BASELINE.write_text(
+            f"# qmllint {version or 'unknown'}\n"
+            + "".join(f"{n}\t{k}\n" for k, n in sorted(found.items()))
+        )
         print(f"baseline written: {len(found)} distinct findings, {total} occurrences")
         return 0
 
     base: Counter = Counter()
+    recorded = ""
     if BASELINE.exists():
         for line in BASELINE.read_text().splitlines():
+            if line.startswith("#"):
+                recorded = line.lstrip("# ").strip()
+                continue
             n, _, k = line.partition("\t")
             if k:
                 base[k] = int(n)
@@ -70,6 +81,12 @@ def main() -> int:
     gone = {k: base[k] - found.get(k, 0) for k in base if base[k] > found.get(k, 0)}
 
     print(f"{total} findings, {sum(base.values())} in the baseline")
+    if recorded and version and recorded != f"qmllint {version}":
+        print(
+            f"note: baseline recorded with '{recorded}', this run used 'qmllint {version}'"
+            " — a difference may be tool drift, not a code change",
+            file=sys.stderr,
+        )
     if gone:
         print(f"{sum(gone.values())} fewer than the baseline — rerun with --update to record that")
     if not new:

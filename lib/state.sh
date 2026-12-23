@@ -20,7 +20,7 @@ state_fonts() { capture omarchy font list | lines_to_array; }
 state_theme() { capture omarchy-theme-current | head -n1; }
 state_font() { capture omarchy font current | head -n1; }
 state_textscale() { capture omarchy display text size | grep -oE '[0-9]+(\.[0-9]+)?' | head -n1; }
-state_monitors() { monitor_state 2>/dev/null || echo '[]'; }
+state_monitors() { emit_json "$(monitor_state 2>/dev/null || true)" '[]'; }
 
 # Speed and full opacity are not keywords, so they ride along with the ones
 # that are: the window asks for them the same way and does not have to know

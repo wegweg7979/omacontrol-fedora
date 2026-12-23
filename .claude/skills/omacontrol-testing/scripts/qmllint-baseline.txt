@@ -1,3 +1,4 @@
+# qmllint 6.12.1
 1	Info	SettingsWindow.qml	Unused import [unused-imports]
 1	Info	sections/AudioSection.qml	Unused import [unused-imports]
 1	Info	sections/BarSection.qml	Unused import [unused-imports]
