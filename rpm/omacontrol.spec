@@ -14,7 +14,7 @@
 %global debug_package %{nil}
 
 Name:           omacontrol
-Version:        2.0.1
+Version:        2.1.0
 Release:        1%{?dist}
 Summary:        One window for every Omarchy and Hyprland setting
 
@@ -126,6 +126,15 @@ test -L %{buildroot}%{_datadir}/%{name}/Commons
 %{_datadir}/applications/omacontrol.desktop
 
 %changelog
+* Fri Dec 25 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 2.1.0-1
+- New Image page: the deployment the machine booted from, the rebase plan, the
+  payload, the two runs in a terminal, and the login notice behind them.
+- Fixes: keep the pristine backup when the filesystem has no hard links;
+  pipefail-guarded reads; lint-qml and migrate fail loudly (and migrate uses
+  the jq wrapper); prefixed-key naming derived after the key is set.
+- The About release-channel picker is gated to Arch; Fedora shows the image
+  instead.
+
 * Tue Dec 22 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 2.0.1-1
 - The window opens on About; the Overview page is gone, taking its poller, the
   news fetch and the attention and migration offers with it.
