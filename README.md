@@ -186,7 +186,7 @@ is not.
 <b>About</b><br>
 What this machine is — model, CPU, GPU, memory, disk, kernel, compositor —
 as one block you can copy into a bug report. When it was last updated, and
-the release channel it follows.
+the release channel it follows on Arch (the image it booted from on Fedora).
 </td>
 <td width="50%" valign="top"></td>
 </tr>

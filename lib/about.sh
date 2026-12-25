@@ -1,7 +1,10 @@
 # Part of OmaControl. Sourced by bin/omacontrol; not run on its own.
 #
 # What this machine is. Every line of it is a reading; the page writes nothing
-# except the release channel, which is Omarchy's own command.
+# except the release channel, on Arch — omarchy-channel-set is there a real
+# switch, and on Fedora it is a no-op that reports "stable" forever. The
+# channel only exists where pacman mirrors do, so the picker is offered only
+# there. Fedora's equivalent fact is which image this box booted from.
 #
 # `fastfetch --format json` answers most of it in one call, and it is already
 # on every Omarchy machine because the About screen uses it. Preferring it to
@@ -28,9 +31,10 @@ about_state() {
   par_run age about_os_age
   par_run branding about_branding
   par_run mode omacontrol_distro
+  par_run image about_image_ref
   par_wait
 
-  local fetch version channel updated compositor disk age branding chassis waiting updatedAt mode
+  local fetch version channel updated compositor disk age branding chassis waiting updatedAt mode imageRef
   fetch=$(par_get fetch '[]')
   version=$(par_get version '')
   channel=$(par_get channel '')
@@ -42,6 +46,7 @@ about_state() {
   age=$(par_get age null)
   branding=$(par_get branding '')
   mode=$(par_get mode 'arch')
+  imageRef=$(par_get image '')
   par_end
   updatedAt=$(about_epoch "$updated")
 
@@ -57,7 +62,8 @@ about_state() {
     --arg chassis "$chassis" \
     --argjson waiting "$waiting" \
     --argjson updatedAt "${updatedAt:-null}" \
-    --arg mode "${mode:-arch}" '''
+    --arg mode "${mode:-arch}" \
+    --arg imageRef "${imageRef:-}" '''
     # fastfetch answers as a list of modules; keyed by type it reads like a
     # record, which is what every line below wants.
     ( reduce $fetch[] as $m ({}; .[$m.type] = $m.result) ) as $f
@@ -82,6 +88,14 @@ about_state() {
         packagesSource: (if $mode == "arch" then "pacman" else "rpm + Flatpak" end),
         uptimeSeconds: (if $f.Uptime.uptime then ($f.Uptime.uptime / 1000 | floor) else null end),
         disk: { model: ($disk.model // ""), size: ($disk.size // null) },
+        # Which OS is answering, so the page can say the channel where one
+        # exists and the image where it does not: on Fedora there are no
+        # pacman channels, omarchy-channel-current just reports "stable",
+        # and the fact a bug report wants is which image booted.
+        mode: $mode,
+        imageTag: (if $mode == "arch" then ""
+                   else (($imageRef | split(":") | .[-1]) // "" | ltrimstr("docker://")) end),
+        imageRef: $imageRef,
         version: $version,
         channel: $channel,
         lastUpdate: $updated,
@@ -142,6 +156,14 @@ about_epoch() {
 
 omarchy_version() { capture omarchy-version; }
 omarchy_channel() { capture omarchy-channel-current; }
+
+# The address this box booted from, for the About page's OS line. Asked of
+# image_booted_ref — the same stamp the Image page reads — rather than
+# re-derived here. Empty off an image host, where there is no such address.
+about_image_ref() {
+  omacontrol_image_mode || { printf ''; return; }
+  image_booted_ref
+}
 # Omarchy already words this the way the About page shows it.
 omarchy_last_update() { capture omarchy-version-pkgs; }
 
@@ -190,6 +212,13 @@ about_cmd() {
   case ${1:-state} in
     state|poll) about_state ;;
     channel) shift; [[ -n ${1:-} ]] || die "usage: omacontrol about channel <stable|rc|dev>"
+      # Arch only: on an rpm host there is no channel to switch — updates
+      # arrive as a new image, and omarchy-channel-set says so. Refusing
+      # here keeps the command honest when typed at a terminal, not just
+      # hidden in the window.
+      if omacontrol_rpm_host; then
+        die "release channels are Arch-only; on this host updates arrive as a new image (see the Image page)"
+      fi
       # Changing channel changes what every future update pulls, so it goes
       # through Omarchy's own command and its confirmation.
       setsid -f omarchy-launch-floating-terminal-with-presentation \
@@ -208,7 +237,11 @@ about_text() {
       line("GPU"; (.gpus | join(", "))),
       line("Memory"; (if .memoryBytes then ((.memoryBytes / 1000000000) | round | tostring) + " GB" else "" end)),
       line("Disk"; (.disk.model + (if .disk.size then " · " + ((.disk.size / 1000000000) | round | tostring) + " GB" else "" end))),
-      line("OS"; "Omarchy " + .version + (if .channel != "" then " (" + .channel + " channel)" else "" end)),
+      line("OS"; "Omarchy " + .version
+        + (if (.mode // "arch") == "arch" then
+             (if .channel != "" and .channel != "stable" then " (" + .channel + " channel)" else "" end)
+           elif (.imageTag // "") != "" and .imageTag != "latest" then " (" + .imageTag + ")"
+           else "" end)),
       line("Kernel"; .kernel),
       line("Compositor"; .compositor),
       line("Packages"; (.packages | tostring)),

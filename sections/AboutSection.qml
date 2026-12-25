@@ -5,9 +5,11 @@ import "../ui" as Ui
 // Injected by the window when the page is loaded: the state every
 // row reads, and the calls every control makes.
 //
-// What this machine is. Every line is a reading; the only thing the page
-// writes is the release channel, and that goes through Omarchy's own command
-// and its confirmation.
+// What this machine is. Every line is a reading, except on Arch where the
+// release channel can also be changed — there it goes through Omarchy's own
+// command and its confirmation. On Fedora there is no channel to change:
+// updates arrive as a new image, so the page only reads, and the OS line
+// names the image instead.
 //
 // It exists because the answers are otherwise scattered across four tools and
 // because the moment anyone needs them — filing a bug — is the moment they
@@ -25,6 +27,19 @@ Ui.SectionBody {
   // Fedora. The figure is the same kind of fact on both; the word is not.
   readonly property string packagesSource: about.packagesSource !== undefined
     ? String(about.packagesSource) : "pacman"
+
+  // Which OS is answering. The channel exists only where pacman mirrors do:
+  // on Arch the picker below is real, and on Fedora omarchy-channel-current
+  // just reports "stable" while omarchy-channel-set no-ops, so the page
+  // reads the image instead. A state document from an older build has no
+  // `mode`, and that build was Arch, so that is what its absence means —
+  // the same default the Packages page uses.
+  readonly property string mode: about.mode !== undefined ? String(about.mode) : "arch"
+  readonly property bool archMode: mode === "arch"
+  // The image this box booted from, where there is one: the tag on Fedora,
+  // empty on Arch and empty when the read found no deployment.
+  readonly property string imageTag: about.imageTag !== undefined ? String(about.imageTag) : ""
+  readonly property string imageRef: about.imageRef !== undefined ? String(about.imageRef) : ""
 
   function known(v) { return v !== null && v !== undefined && v !== "" }
 
@@ -122,12 +137,27 @@ Ui.SectionBody {
       framed: true
       rowSpacing: Style.space(10)
 
-      // The channel rides with the version only when it is not stable: on
-      // stable it says nothing a version number does not, on every machine.
+      // Why the tag is there at all, and what it says, depends on the OS.
+      // On Arch it is the channel, shown only when it is not stable: stable
+      // says nothing a version number does not. On Fedora there is no
+      // channel — the deployments are the record — so the pill names the
+      // image this box booted from. `latest` is the default image and
+      // earns no pill; anything else (lean, a dated pin) is the fact that
+      // tells this machine apart from the next one.
       Ui.SpecRow {
         label: "OS"
         value: root.known(root.about.version) ? "Omarchy " + root.about.version : ""
-        tag: root.known(root.about.channel) && root.about.channel !== "stable" ? root.about.channel + " channel" : ""
+        tag: root.archMode
+          ? (root.known(root.about.channel) && root.about.channel !== "stable" ? root.about.channel + " channel" : "")
+          : (root.imageTag !== "" && root.imageTag !== "latest" ? root.imageTag : "")
+      }
+
+      Ui.Divider { visible: !searchHidden && !root.archMode && root.imageRef !== "" }
+
+      Ui.SpecRow {
+        visible: !searchHidden && !root.archMode && root.imageRef !== ""
+        label: "Image"
+        value: root.imageRef
       }
 
       Ui.Divider {}
@@ -213,12 +243,17 @@ Ui.SectionBody {
       }
     }
 
-    Ui.Divider { visible: !searchHidden && (root.known(root.about.lastUpdate) || Number(root.waiting.checkedAt || 0) > 0) }
+    Ui.Divider { visible: !searchHidden && root.archMode && (root.known(root.about.lastUpdate) || Number(root.waiting.checkedAt || 0) > 0) }
 
     // Changing it changes what every future update pulls, so it goes to
     // Omarchy's own command and its confirmation rather than being applied
-    // from here.
+    // from here. Arch only: on Fedora there is no channel to switch to —
+    // omarchy-channel-set no-ops there — and what a future update pulls is
+    // decided by which image this box tracks, which is the Image page's
+    // rebase, not a picker. A control that promises a switch it cannot
+    // perform is worse than no control.
     Ui.PickerRow {
+      visible: !searchHidden && root.archMode
       label: "Release channel"
       description: root.known(root.about.channel) && root.about.channel !== "stable"
         ? root.about.channel + " takes updates before they reach stable" : ""
